@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db';
-import { asyncHandler } from '../util';
+import { asyncHandler, HttpError } from '../util';
 import { requireAuth } from '../auth';
-import { consumptionReport, forecastReport, totalsReport } from '../reports';
+import { consumptionReport, forecastReport, runwayReport, totalsReport } from '../reports';
 
 // /api/stock ja /api/reports/* -reitit.
 export const stockRouter = Router();
@@ -41,6 +41,22 @@ reportsRouter.get(
     if (req.query.date) filters.date = req.query.date as string;
     const rows = await consumptionReport(filters);
     res.json(rows);
+  })
+);
+
+// Riittävyys: kestääkö varastosaldo tapahtuman loppuun tämän tapahtuman
+// oman päivämenekin perusteella.
+const runwaySchema = z.object({
+  event_id: z.coerce.number().int().positive(),
+});
+
+reportsRouter.get(
+  '/runway',
+  asyncHandler(async (req, res) => {
+    const { event_id } = runwaySchema.parse(req.query);
+    const report = await runwayReport(event_id);
+    if (!report) throw new HttpError(404, 'Tapahtumaa ei löydy');
+    res.json(report);
   })
 );
 

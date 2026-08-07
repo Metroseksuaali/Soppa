@@ -27,6 +27,13 @@ export function fmtQty(
   return base;
 }
 
+// Päivien määrä riittävyysarviossa. Alle kymmenen päivää yhdellä desimaalilla
+// ("2,4"), sen yli pyöristettynä — desimaali ei kerro mitään kun päiviä on paljon.
+export function fmtDays(days: number): string {
+  if (days < 10) return (Math.round(days * 10) / 10).toLocaleString('fi-FI', { maximumFractionDigits: 1 });
+  return String(Math.round(days));
+}
+
 export function fmtDateTime(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleString('fi-FI', {

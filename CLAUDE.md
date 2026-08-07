@@ -40,7 +40,7 @@ backend/
     auth.ts                JWT-cookie, requireAuth / requireAdmin -middlewaret
     util.ts                asyncHandler, HttpError, errorHandler ({ error }-muoto)
     reports.ts             buildEventReport(), consumptionReport(), forecastReport(),
-                           totalsReport() — SQL-summauksia
+                           runwayReport(), totalsReport() — SQL-summauksia
     routes/                auth, users, items, groups, locations, events, movements, reports(+stock)
   db/
     migrations/001_init.sql  Skeema + varasto_stock / location_stock -näkymät
@@ -58,12 +58,13 @@ frontend/
     App.tsx                Reititys + Protected-wrapper
     components/            Layout (alapalkki+yläpalkki), ui (Spinner/Modal/chipit),
                            ItemPhoto (tuotekuvan otto/näyttö + ItemThumb),
-                           BarcodeScanner (kameraluku + käsin syöttö, ScanButton)
+                           BarcodeScanner (kameraluku + käsin syöttö, ScanButton),
+                           RunwayBar (riittävyyspalkki)
     lib/format.ts          Numeroiden, päivämäärien ja kaksoisyksikön muotoilu
     lib/image.ts           Kuvan pienennys ja pakkaus selaimessa ennen lähetystä
     lib/barcodeDecoder.ts  zxing-wasm-varalukija (dynaaminen lataus, itse tarjoiltu wasm)
     pages/                 Login, Home, Inventory, ItemDetail, Log, Locations, LocationDetail,
-                           Events, Reports, Forecast (kulutusennuste),
+                           Events, Reports, Forecast (kulutusennuste), Runway (riittävyys),
                            Import (historiatuonti), Groups (tuoteryhmät), Users
     lib/importParse.ts     Liitetyn taulukon jäsennys tuontiriveiksi (päivä, määrä, tuotenimi)
 scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh
@@ -108,6 +109,14 @@ scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh
   koko; ostettava = arvio − varastosaldo. Vain `kulutus`-tyyppi lasketaan menekiksi, ja
   vain tapahtumat joilla on `org_count`. Ennuste ei kirjaa mitään — se on lokin luku.
   Yksityiskohdat [SPEC.md](SPEC.md) §3.7.
+- **Riittävyys:** kestääkö saldo tapahtuman loppuun. Päivämenekki lasketaan **tämän
+  tapahtuman omista** kulutuspäivistä (aiempien tapahtumien historiaa ei sekoiteta mukaan —
+  se on ennusteen tehtävä), ja verdikti johdetaan **havaitusta vaihteluvälistä**: riittää =
+  kestää suurimmallakin havaitulla päivämenekillä, ei riitä = loppuu pienimmälläkin,
+  tiukalla = siltä väliltä. Älä lisää kiinteitä kynnysarvoja. Nimittäjänä ovat vain päivät
+  joilla on kulutuskirjaus, ja jäljellä olevat päivät tulevat `events.days`-kentästä (ei
+  `days_effective`istä, joka putoaa käynnissä olevalla tapahtumalla kulutuspäiviin). Ilman
+  kulutuskirjauksia tuotteesta ei synny riviä. [SPEC.md](SPEC.md) §3.11.
 - **Historiatuonti:** `POST /api/movements/import` on **ainoa** reitti joka kirjaa menneelle
   päivälle ja muuhun kuin aktiiviseen tapahtumaan (annettu päivä klo 12 Helsingin aikaa).
   Oletuksena jokaista tuotua kulutusta vastaa samanpäiväinen lisäys → nykysaldo ei muutu.

@@ -19,6 +19,7 @@ export const t = {
     log: 'Kirjaa',
     reports: 'Raportit',
     forecast: 'Ennuste',
+    runway: 'Riittävyys',
     importData: 'Historiatuonti',
     groups: 'Tuoteryhmät',
     locations: 'Sijainnit',
@@ -96,6 +97,8 @@ export const t = {
     quickActions: 'Pikatoiminnot',
     warehouse: 'Varasto',
     outOfStock: 'Loppu varastosta',
+    runwayWarning: 'Loppumassa kesken tapahtuman',
+    runwayAll: 'Katso kaikki',
     locations: 'Sijainnit',
     events: 'Tapahtumat',
     forecast: 'Ennuste',
@@ -350,6 +353,62 @@ export const t = {
       consumption: 'Kulutus',
       weightPlain: 'Paino',
     },
+  },
+
+  // Riittävyys — kestääkö saldo tapahtuman loppuun
+  runway: {
+    title: 'Riittävyys',
+    intro:
+      'Kestääkö varastosaldo tapahtuman loppuun? Arvio lasketaan tämän tapahtuman omasta päivämenekistä — ei kiinteistä raja-arvoista. Mitä tasaisempi menekki on ollut, sitä varmempi arvio.',
+    event: 'Tapahtuma',
+    chooseEvent: 'Valitse tapahtuma',
+    activeSuffix: ' (aktiivinen)',
+    choosePrompt: 'Valitse tapahtuma nähdäksesi riittävyyden.',
+
+    // Verdiktit
+    verdicts: {
+      ei_riita: 'Ei riitä',
+      tiukalla: 'Tiukalla',
+      riittaa: 'Riittää',
+      ei_verdiktia: 'Ei arviota',
+    } as Record<string, string>,
+    verdictHint: {
+      ei_riita: 'Loppuu kesken myös lievimmällä havaitulla päivämenekillä.',
+      tiukalla: 'Riittää keskimenekillä, mutta ei jos jokainen päivä on kovimman luokkaa.',
+      riittaa: 'Riittää myös silloin, jos jokainen jäljellä oleva päivä on kovin havaittu.',
+    } as Record<string, string>,
+
+    // Yhteenveto
+    summaryBad: (n: number) => `${n} ei riitä`,
+    summaryTight: (n: number) => `${n} tiukalla`,
+    allOk: 'Kaikki seuratut tuotteet riittävät tapahtuman loppuun.',
+    remaining: (n: number) => (n === 1 ? '1 päivä jäljellä' : `${n} päivää jäljellä`),
+
+    // Rivin tiedot
+    stockNow: 'Varastosaldo',
+    rate: 'Päivämenekki',
+    lasts: (days: string) => `Riittää n. ${days}`,
+    lastsRange: (min: string, max: string) => `Riittää ${min}–${max}`,
+    lastsOver: (days: string) => `Riittää yli ${days}`,
+    days: (n: string) => `${n} pv`,
+    basisOne: 'yhden päivän perusteella',
+    basisMany: (n: number) => `keskimäärin ${n} päivältä`,
+    shortfall: (qty: string) => `Puuttuu n. ${qty}`,
+    shortfallWorst: (qty: string) => `Kovimmalla menekillä puuttuisi ${qty}`,
+
+    // Palkki
+    barEnd: 'loppuu',
+    barAria: (name: string, lasts: string, remaining: number) =>
+      `${name}: riittää noin ${lasts}, tapahtumaa jäljellä ${remaining} päivää.`,
+
+    // Tyhjät ja puutteelliset tilat
+    noConsumption:
+      'Tässä tapahtumassa ei ole vielä kulutuskirjauksia. Riittävyys lasketaan heti kun ensimmäinen kulutus on kirjattu.',
+    noDuration:
+      'Tapahtumalle ei ole asetettu kestoa, joten jäljellä olevia päiviä ei tiedetä. Riittoisuus näkyy päivinä, mutta ei arviota riittääkö se loppuun asti.',
+    setDuration: 'Aseta kesto',
+    noStart: 'Tapahtumaa ei ole vielä aktivoitu, joten kuluneita päiviä ei tiedetä.',
+    eventOver: 'Tapahtuman suunniteltu kesto on täynnä — jäljellä olevia päiviä ei ole.',
   },
 
   // Historiatuonti

@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Upload, Download, Utensils, ClipboardList, Warehouse, MapPin, Calendar, TrendingUp, Layers, Users } from 'lucide-react';
-import { api, EventRow, StockRow } from '../api';
+import { Plus, Upload, Download, Utensils, ClipboardList, Warehouse, MapPin, Calendar, TrendingUp, Gauge, Layers, Users, ChevronRight } from 'lucide-react';
+import { api, EventRow, RunwayReport, StockRow } from '../api';
 import { useAuth } from '../auth';
 import { Spinner } from '../components/ui';
-import { fmtQty } from '../lib/format';
+import { RunwayBar } from '../components/RunwayBar';
+import { fmtQty, fmtDays } from '../lib/format';
 import { t } from '../i18n';
 
 const quickActions = [
@@ -76,6 +77,8 @@ export function HomePage() {
         </div>
       </div>
 
+      {activeEvent && <RunwayWarning eventId={activeEvent.id} />}
+
       {low.length > 0 && (
         <div className="card p-4">
           <h2 className="text-sm font-semibold text-slate-500 mb-2">{t.home.outOfStock}</h2>
@@ -103,6 +106,10 @@ export function HomePage() {
           <Calendar className="w-5 h-5 text-slate-500" />
           {t.home.events}
         </Link>
+        <Link to="/riittavyys" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
+          <Gauge className="w-5 h-5 text-slate-500" />
+          {t.runway.title}
+        </Link>
         <Link to="/ennuste" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
           <TrendingUp className="w-5 h-5 text-slate-500" />
           {t.home.forecast}
@@ -111,7 +118,7 @@ export function HomePage() {
           <Upload className="w-5 h-5 text-slate-500" />
           {t.home.importData}
         </Link>
-        <Link to="/tuoteryhmat" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700 col-span-2">
+        <Link to="/tuoteryhmat" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
           <Layers className="w-5 h-5 text-slate-500" />
           {t.home.groups}
         </Link>
@@ -122,6 +129,63 @@ export function HomePage() {
           </Link>
         )}
       </div>
+    </div>
+  );
+}
+
+// Varoitus siitä, mikä on loppumassa kesken aktiivisen tapahtuman. Renderöityy
+// vain jos oikeasti on jotain kerrottavaa — ei tyhjää laatikkoa eikä
+// "kaikki hyvin" -riviä, joka opettaisi ohittamaan kortin.
+function RunwayWarning({ eventId }: { eventId: number }) {
+  const { data } = useQuery({
+    queryKey: ['runway', eventId],
+    queryFn: () => api.get<RunwayReport>(`/reports/runway?event_id=${eventId}`),
+  });
+
+  const remaining = data?.event.remaining_days ?? null;
+  if (!data || remaining === null || remaining <= 0) return null;
+
+  const risky = data.items.filter((i) => i.verdict === 'ei_riita' || i.verdict === 'tiukalla');
+  if (risky.length === 0) return null;
+
+  return (
+    <div className="card p-4">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h2 className="text-sm font-semibold text-slate-500">{t.home.runwayWarning}</h2>
+        <Link to={`/riittavyys?event=${eventId}`} className="text-sm text-brand font-medium inline-flex items-center">
+          {t.home.runwayAll}
+          <ChevronRight className="w-4 h-4" />
+        </Link>
+      </div>
+      <ul className="space-y-3">
+        {risky.slice(0, 3).map((it) => (
+          <li key={it.item_id}>
+            <div className="flex justify-between items-baseline gap-2 text-sm">
+              <Link to={`/inventaario/${it.item_id}`} className="font-medium text-slate-700">
+                {it.name}
+              </Link>
+              <span className={it.verdict === 'ei_riita' ? 'text-red-600 font-semibold' : 'text-amber-700'}>
+                {it.runway_avg !== null && t.runway.lasts(t.runway.days(fmtDays(it.runway_avg)))}
+              </span>
+            </div>
+            <RunwayBar
+              runwayAvg={it.runway_avg}
+              runwayMin={it.runway_min}
+              runwayMax={it.runway_max}
+              remainingDays={remaining}
+              verdict={it.verdict}
+              showBand={it.n_days > 1}
+              ariaLabel={t.runway.barAria(
+                it.name,
+                it.runway_avg === null ? '—' : t.runway.days(fmtDays(it.runway_avg)),
+                remaining
+              )}
+              compact
+            />
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 text-xs text-slate-400">{t.runway.remaining(remaining)}</div>
     </div>
   );
 }
