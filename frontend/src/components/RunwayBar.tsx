@@ -10,13 +10,13 @@ import { t } from '../i18n';
 //
 // Piirretään diveillä eikä SVG:llä: yksiakselinen palkki ei hyödy vektorista, ja
 // näin merkkiviiva pysyy terävänä 1 px:nä eivätkä mitat veny skaalauksessa.
-// Tumman teeman ylikirjoitukset osuvat suoraan bg-luokkiin (index.css).
+// Tapahtuman loppuviiva on palkkia korkeampi ja samanlainen kaikkialla missä palkki näkyy.
 
 const VERDICT_BAR: Record<RunwayVerdict, string> = {
-  ei_riita: 'bg-red-500',
-  tiukalla: 'bg-amber-500',
-  riittaa: 'bg-emerald-500',
-  ei_verdiktia: 'bg-slate-400',
+  ei_riita: 'bg-danger-fill',
+  tiukalla: 'bg-warn-fill',
+  riittaa: 'bg-accent',
+  ei_verdiktia: 'bg-ink-3',
 };
 
 interface RunwayBarProps {
@@ -32,6 +32,8 @@ interface RunwayBarProps {
   showBand?: boolean;
   ariaLabel: string;
   compact?: boolean;
+  /** Loppuviivan selite palkin alla. Tiiviissä listassa riittää viimeisellä rivillä. */
+  showEndLabel?: boolean;
 }
 
 export function RunwayBar({
@@ -43,6 +45,7 @@ export function RunwayBar({
   showBand = true,
   ariaLabel,
   compact = false,
+  showEndLabel = !compact,
 }: RunwayBarProps) {
   // Ilman jäljellä olevia päiviä ei ole mitään mihin verrata.
   if (remainingDays <= 0) return null;
@@ -58,10 +61,10 @@ export function RunwayBar({
   const color = VERDICT_BAR[verdict];
 
   return (
-    <div className={compact ? 'mt-1' : 'mt-2'}>
+    <div className={compact ? 'mt-2' : 'mt-3'}>
       <div className="relative">
         <div
-          className={`relative rounded-full bg-slate-200 overflow-hidden ${compact ? 'h-2' : 'h-3'}`}
+          className={`relative rounded-full bg-track overflow-hidden ${'h-2'}`}
           role="img"
           aria-label={ariaLabel}
         >
@@ -79,14 +82,14 @@ export function RunwayBar({
 
         {/* Tapahtuman loppu. Skaalasta johtuen aina puolivälissä. */}
         <div
-          className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-slate-500"
+          className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-ink"
           aria-hidden="true"
         />
       </div>
 
-      {!compact && (
-        <div className="relative h-4 mt-0.5">
-          <span className="absolute left-1/2 -translate-x-1/2 text-[10px] text-slate-400 whitespace-nowrap">
+      {showEndLabel && (
+        <div className="relative h-4 mt-1.5">
+          <span className="absolute left-1/2 -translate-x-1/2 text-xs text-ink-3 whitespace-nowrap">
             {t.runway.barEnd}
           </span>
         </div>

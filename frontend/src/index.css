@@ -2,8 +2,52 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Teematokenit (RGB-kanavat Tailwindin läpinäkyvyyksiä varten). Luokat: tailwind.config.js.
+   ink = teksti (ink-2 toissijainen, ink-3 vaimea, vähintään 4.5:1 pinnoillaan). */
 :root {
   color-scheme: light;
+  --page: 244 245 245;
+  --surface: 255 255 255;
+  --raised: 240 242 242;
+  --track: 225 229 229;
+  --line: 231 234 234;
+  --line-strong: 207 212 212;
+  --ink: 23 27 27;
+  --ink-2: 75 83 83;
+  --ink-3: 98 106 106;
+  --accent: 15 118 110;
+  --bar: 15 118 110;
+  --danger: 185 40 34;
+  --danger-soft: 252 235 233;
+  --danger-fill: 201 52 45;
+  --warn: 138 82 0;
+  --warn-soft: 252 242 220;
+  --warn-fill: 219 148 16;
+  --ok: 20 108 66;
+  --ok-soft: 228 243 235;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --page: 19 21 21;
+  --surface: 27 29 29;
+  --raised: 38 41 41;
+  --track: 53 57 57;
+  --line: 43 46 46;
+  --line-strong: 66 71 71;
+  --ink: 237 239 239;
+  --ink-2: 170 176 176;
+  --ink-3: 146 153 153;
+  --accent: 94 196 184;
+  --bar: 12 70 65;
+  --danger: 243 133 126;
+  --danger-soft: 62 32 31;
+  --danger-fill: 201 62 55;
+  --warn: 228 176 80;
+  --warn-soft: 53 42 20;
+  --warn-fill: 214 150 34;
+  --ok: 108 200 152;
+  --ok-soft: 24 48 35;
 }
 
 html,
@@ -14,97 +58,47 @@ body,
 
 body {
   margin: 0;
-  background: #f1f5f9;
   -webkit-tap-highlight-color: transparent;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  @apply bg-page text-ink;
+}
+
+@layer base {
+  :where(a, button):focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-accent;
+  }
+  input[type='checkbox'] {
+    accent-color: #0f766e;
+  }
+  .lucide {
+    stroke-width: 1.5;
+  }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-base transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-control px-4 py-3 font-medium text-base transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
   }
   .btn-primary {
     @apply btn bg-brand text-white hover:bg-brand-dark;
   }
   .btn-secondary {
-    @apply btn bg-white text-slate-700 border border-slate-300 hover:bg-slate-50;
+    @apply btn bg-surface text-ink border border-line-strong hover:bg-raised;
   }
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700;
+    @apply btn bg-danger-fill text-white hover:bg-danger-fill/90;
   }
   .input {
-    @apply w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/30;
+    @apply w-full rounded-control border border-line-strong bg-surface text-ink px-4 py-3 text-base outline-none placeholder:text-ink-3 focus:border-accent focus:ring-2 focus:ring-accent/30;
   }
   .label {
-    @apply block text-sm font-medium text-slate-600 mb-1;
+    @apply block text-sm font-medium text-ink-2 mb-1;
   }
   .card {
-    @apply bg-white rounded-2xl shadow-sm border border-slate-200;
+    @apply bg-surface rounded-2xl border border-line;
   }
   .chip {
-    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium;
   }
-}
-
-/* ==========================================================================
-   Tumma teema
-   Aktivoituu kun <html>-elementillä on luokka "dark" (asetetaan index.htmlssä
-   ja Layoutin vaihtonapissa). Ylikirjoitukset osuvat suoraan käytettyihin
-   neutraaleihin Tailwind-luokkiin — värilliset chipit/ilmoitukset jäävät
-   tarkoituksella kirkkaiksi korostuksiksi. Luokat ovat kerroksettomia (ei
-   @layer), joten ne voittavat Tailwindin utilities-kerroksen.
-   ========================================================================== */
-:root.dark {
-  color-scheme: dark;
-}
-
-.dark body {
-  background: #0f172a;
-  color: #e2e8f0;
-}
-
-/* Pinnat */
-.dark .bg-white { background-color: #1e293b !important; }
-.dark .bg-slate-50 { background-color: #334155 !important; }
-.dark .bg-slate-100 { background-color: #0f172a !important; }
-.dark .bg-slate-200 { background-color: #334155 !important; }
-
-/* Tekstivärit */
-.dark .text-slate-800 { color: #f8fafc !important; }
-.dark .text-slate-700 { color: #e2e8f0 !important; }
-.dark .text-slate-600 { color: #cbd5e1 !important; }
-.dark .text-slate-500 { color: #94a3b8 !important; }
-.dark .text-slate-400 { color: #64748b !important; }
-
-/* Reunat */
-.dark .border-slate-100 { border-color: #334155 !important; }
-.dark .border-slate-200 { border-color: #334155 !important; }
-.dark .border-slate-300 { border-color: #475569 !important; }
-.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #334155 !important;
-}
-
-/* Komponenttiluokat (@apply paistaa arvot sisään -> ylikirjoitettava erikseen) */
-.dark .card {
-  background-color: #1e293b;
-  border-color: #334155;
-}
-.dark .input {
-  background-color: #1e293b;
-  border-color: #475569;
-  color: #e2e8f0;
-}
-.dark .input::placeholder {
-  color: #64748b;
-}
-.dark .label {
-  color: #94a3b8;
-}
-.dark .btn-secondary {
-  background-color: #1e293b;
-  color: #e2e8f0;
-  border-color: #475569;
-}
-.dark .btn-secondary:hover {
-  background-color: #334155;
 }

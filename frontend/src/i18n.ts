@@ -80,7 +80,6 @@ export const t = {
 
   // Kirjautuminen
   login: {
-    subtitle: 'Kirjaudu sisään',
     username: 'Käyttäjätunnus',
     password: 'Salasana',
     submit: 'Kirjaudu',
@@ -90,7 +89,6 @@ export const t = {
 
   // Etusivu
   home: {
-    welcome: (name: string) => `Tervetuloa, ${name}`,
     activeEventTag: 'Aktiivinen tapahtuma',
     noEventNotice: 'Ei aktiivista tapahtumaa. Kirjaukset tallentuvat ilman tapahtumaleimaa.',
     setEvent: 'Aseta tapahtuma',
@@ -117,9 +115,9 @@ export const t = {
   // Inventaario-listaus
   inventory: {
     title: 'Inventaario',
-    newItem: '+ Uusi tuote',
-    search: 'Hae tuotetta…',
-    empty: 'Ei tuotteita tässä kategoriassa.',
+    newItem: 'Uusi tuote',
+    search: 'Hae tuotetta',
+    empty: 'Ei tuotteita tässä kategoriassa',
   },
 
   // Uuden/muokattavan tuotteen lomake
@@ -148,7 +146,7 @@ export const t = {
     archive: 'Arkistoi',
     outAtLocations: 'Ulkona sijainneissa',
     history: 'Historia',
-    noHistory: 'Ei kirjauksia.',
+    noHistory: 'Ei kirjauksia',
     voided: '(peruttu)',
     counted: (val: string) => `Laskettu: ${val}`,
     voidButton: 'Peru',
@@ -197,7 +195,7 @@ export const t = {
     archivedItem: (name: string) => `Tuote ${name} on arkistoitu — palauta se käyttöön tuotesivulta.`,
     lookupFailed: 'Koodin haku epäonnistui.',
     // Tuotenäkymän kortti
-    none: 'Ei viivakoodeja.',
+    none: 'Ei viivakoodeja',
     hint: 'Liitä tuotteen pakkauksen viivakoodi, niin sen löytää kirjatessa skannaamalla.',
     add: 'Lisää koodi',
     added: (code: string) => `Viivakoodi ${code} liitetty.`,
@@ -212,8 +210,8 @@ export const t = {
     step1Item: '1. Tuote',
     balance: (val: string) => `Saldo: ${val}`,
     change: 'Vaihda',
-    noMatches: 'Ei osumia.',
-    noReturnable: 'Ei palautuvia (vietäviä) tuotteita.',
+    noMatches: 'Ei osumia',
+    noReturnable: 'Ei palautuvia (vietäviä) tuotteita',
     step2Action: '2. Toiminto',
     step3Counted: (unit: string) => `3. Laskettu määrä (${unit})`,
     currentBalance: (val: string) => `Nykysaldo: ${val}`,
@@ -245,7 +243,7 @@ export const t = {
   // Sijaintinäkymä (mitä täällä on + palautus)
   locationDetail: {
     outNow: 'Ulkona nyt',
-    outEmpty: 'Täällä ei ole mitään ulkona.',
+    outEmpty: 'Täällä ei ole mitään ulkona',
     returnHint: 'Rastita mitä sait haettua. Määrää voi muuttaa, jos osa jää.',
     selectAll: 'Valitse kaikki',
     clearSelection: 'Tyhjennä',
@@ -256,7 +254,7 @@ export const t = {
     consumedHere: 'Kulutettu täällä',
     consumedInEvent: (name: string) => `Tapahtumassa ${name}`,
     consumedAllTime: 'Kaikki kirjaukset (ei aktiivista tapahtumaa)',
-    consumedEmpty: 'Ei kulutuskirjauksia tähän sijaintiin.',
+    consumedEmpty: 'Ei kulutuskirjauksia tähän sijaintiin',
   },
 
   // Tapahtumat
@@ -300,17 +298,17 @@ export const t = {
     show: 'Näytä',
     rename: 'Nimeä uudelleen',
     members: 'Ryhmän tuotteet',
-    noMembers: 'Ei tuotteita tässä ryhmässä.',
+    noMembers: 'Ei tuotteita tässä ryhmässä',
     factor: (itemUnit: string, factor: string, baseUnit: string) =>
       `1 ${itemUnit} = ${factor} ${baseUnit}`,
     factorMissing: 'Yksikköä ei voi muuntaa',
-    empty: 'Ei tuoteryhmiä.',
+    empty: 'Ei tuoteryhmiä',
   },
 
   // Käyttäjät
   users: {
     title: 'Käyttäjät',
-    newButton: '+ Uusi',
+    newButton: 'Uusi käyttäjä',
     adminTag: 'Admin',
     inactiveTag: 'Poissa',
     createTitle: 'Uusi käyttäjä',
@@ -332,9 +330,11 @@ export const t = {
     choosePrompt: 'Valitse tapahtuma nähdäksesi raportin.',
     exportCsv: 'Vie CSV',
     perItem: 'Yhteenveto per tuote',
-    noMovements: 'Ei kirjauksia tässä tapahtumassa.',
+    noMovements: 'Ei kirjauksia tässä tapahtumassa',
     added: 'Lisätty',
+    item: 'Tuote',
     addedSponsored: 'Tästä sponsorilta',
+    sponsoredPart: (qty: string) => `sponsorilta ${qty}`,
     consumed: 'Kulutettu',
     outNow: 'Ulkona nyt',
     stockNow: 'Varastosaldo',
@@ -375,6 +375,7 @@ export const t = {
     verdictHint: {
       ei_riita: 'Loppuu kesken myös lievimmällä havaitulla päivämenekillä.',
       tiukalla: 'Riittää keskimenekillä, mutta ei jos jokainen päivä on kovimman luokkaa.',
+      tiukalla_vajaa: 'Ei riitä keskimenekillä, vain jos loput päivät ovat lievimmän luokkaa.',
       riittaa: 'Riittää myös silloin, jos jokainen jäljellä oleva päivä on kovin havaittu.',
     } as Record<string, string>,
 
@@ -387,6 +388,7 @@ export const t = {
     // Rivin tiedot
     stockNow: 'Varastosaldo',
     rate: 'Päivämenekki',
+    runOut: 'Loppu',
     lasts: (days: string) => `Riittää n. ${days}`,
     lastsRange: (min: string, max: string) => `Riittää ${min}–${max}`,
     lastsOver: (days: string) => `Riittää yli ${days}`,
@@ -397,7 +399,7 @@ export const t = {
     shortfallWorst: (qty: string) => `Kovimmalla menekillä puuttuisi ${qty}`,
 
     // Palkki
-    barEnd: 'loppuu',
+    barEnd: 'tapahtuma loppuu',
     barAria: (name: string, lasts: string, remaining: number) =>
       `${name}: riittää noin ${lasts}, tapahtumaa jäljellä ${remaining} päivää.`,
 
@@ -435,7 +437,7 @@ export const t = {
     lineLabel: (n: number) => `rivi ${n}`,
     doImport: (n: number) => `Tuo ${n} riviä`,
     importing: 'Tuodaan…',
-    nothingToImport: 'Ei kelvollisia rivejä.',
+    nothingToImport: 'Ei kelvollisia rivejä',
     doneTitle: 'Tuonti valmis',
     doneBody: (rows: number, event: string) => `${rows} riviä tapahtumaan ${event}.`,
     doneBalancing: (n: number) => `Lisäksi ${n} tasaavaa lisäystä, jotta varastosaldo säilyi ennallaan.`,
@@ -446,7 +448,7 @@ export const t = {
     batchesTitle: 'Aiemmat tuonnit',
     batchRow: (rows: number, from: string, to: string) => `${rows} kirjausta · ${from}–${to}`,
     batchVoided: 'peruttu',
-    noBatches: 'Ei tuonteja.',
+    noBatches: 'Ei tuonteja',
   },
 
   // Kulutusennuste
@@ -528,7 +530,7 @@ export const t = {
     statsHint: 'Valittujen tapahtumien yhteenlaskettu menekki — ja kertymä tapahtuma kerrallaan.',
     statsAllTime: 'Koko historia',
     statsSelected: 'Valitut tapahtumat',
-    statsEmpty: 'Ei kulutuskirjauksia.',
+    statsEmpty: 'Ei kulutuskirjauksia',
     cumulative: 'Kertymä',
     noEvent: 'Ei tapahtumaa',
   },

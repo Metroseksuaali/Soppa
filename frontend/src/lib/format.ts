@@ -22,9 +22,25 @@ export function fmtQty(
 ): string {
   const base = `${fmtNum(qty)} ${unit}`;
   if (packSize && packUnit) {
-    return `${base} (${fmtNum(qty * packSize)} ${packUnit})`;
+    // Sitova välilyönti: suluissa oleva määrä ei saa katketa kahdelle riville.
+    return `${base} (${fmtNum(qty * packSize)}\u00a0${packUnit})`;
   }
   return base;
+}
+
+// Arvioitu määrä (päivämenekki, vajaus): yksi desimaali riittää, koska luku on
+// keskiarvo. Alle yhden määrissä kaksi merkitsevää numeroa, ettei pieni menekki
+// pyöristy nollaan.
+export function fmtQtyApprox(
+  qty: number,
+  unit: string,
+  packSize?: number | null,
+  packUnit?: string | null
+): string {
+  const approx = (n: number) =>
+    fmtNum(Math.abs(n) >= 1 ? Math.round(n * 10) / 10 : Number(n.toPrecision(2)));
+  const base = `${approx(qty)} ${unit}`;
+  return packSize && packUnit ? `${base} (${approx(qty * packSize)}\u00a0${packUnit})` : base;
 }
 
 // Päivien määrä riittävyysarviossa. Alle kymmenen päivää yhdellä desimaalilla

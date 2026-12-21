@@ -193,6 +193,10 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up -d db app
   Ruoka-välilehdelle.
 - **Reittien järjestys:** `GET /api/items/lookup` on rekisteröitävä ennen `GET /:id`:tä,
   muuten Express tulkitsee "lookup"in id:ksi. Sama pätee kaikkiin uusiin sanareitteihin.
+- **Värit:** käytä vain teematokeneita (`bg-surface`, `text-ink-2`, `text-accent`, `bg-danger-soft`…),
+  ei Tailwindin omia sävyjä (`slate-500`, `red-600`). Tokenit määritellään molemmille teemoille
+  [index.css](frontend/src/index.css):ssä. Punainen ja keltainen on varattu riittävyydelle, loppuneille
+  tuotteille, virheille ja huomautuksille; kategoria ja palautuvuus ovat hiljaista tekstiä.
 - **Oikeudet:** flat — kaikki kirjautuneet voivat kirjata ja perua (void). Vain admin:
   käyttäjähallinta (`/api/users`). Audit-loki (`user_id` joka rivillä) antaa jäljitettävyyden.
 - **Raporttien aikavyöhyke:** päiväryhmittely `Europe/Helsinki`

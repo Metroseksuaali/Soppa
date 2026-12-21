@@ -9,11 +9,11 @@ import { fmtQty, fmtDays } from '../lib/format';
 import { t } from '../i18n';
 
 const quickActions = [
-  { action: 'lisays', label: t.home.actions.lisays, icon: Plus, color: 'bg-emerald-600' },
-  { action: 'vienti', label: t.home.actions.vienti, icon: Upload, color: 'bg-sky-600' },
-  { action: 'palautus', label: t.home.actions.palautus, icon: Download, color: 'bg-indigo-600' },
-  { action: 'kulutus', label: t.home.actions.kulutus, icon: Utensils, color: 'bg-rose-600' },
-  { action: 'inventointi', label: t.home.actions.inventointi, icon: ClipboardList, color: 'bg-amber-600' },
+  { action: 'lisays', label: t.home.actions.lisays, icon: Plus },
+  { action: 'vienti', label: t.home.actions.vienti, icon: Upload },
+  { action: 'palautus', label: t.home.actions.palautus, icon: Download },
+  { action: 'kulutus', label: t.home.actions.kulutus, icon: Utensils },
+  { action: 'inventointi', label: t.home.actions.inventointi, icon: ClipboardList },
 ];
 
 export function HomePage() {
@@ -33,26 +33,20 @@ export function HomePage() {
   const low = (stock ?? []).filter((s) => s.stock <= 0).slice(0, 5);
 
   return (
-    <div className="space-y-5">
-      <div className="card p-4">
-        <div className="text-sm text-slate-500">{t.home.welcome(user?.display_name ?? '')}</div>
-        {activeEvent ? (
-          <div className="mt-1">
-            <div className="text-lg font-bold">{activeEvent.name}</div>
-            <span className="chip bg-emerald-100 text-emerald-800 mt-1">{t.home.activeEventTag}</span>
-          </div>
-        ) : (
-          <div className="mt-2 rounded-xl bg-amber-50 text-amber-800 px-4 py-3 text-sm">
-            {t.home.noEventNotice}{' '}
-            <Link to="/tapahtumat" className="underline font-medium">
-              {t.home.setEvent}
-            </Link>
-          </div>
-        )}
-      </div>
+    <div className="space-y-6">
+      {activeEvent ? (
+        <EventHeader event={activeEvent} />
+      ) : (
+        <div className="rounded-control bg-warn-soft text-warn px-4 py-3 text-sm">
+          {t.home.noEventNotice}{' '}
+          <Link to="/tapahtumat" className="underline font-medium">
+            {t.home.setEvent}
+          </Link>
+        </div>
+      )}
 
       <div>
-        <h2 className="text-sm font-semibold text-slate-500 mb-2 px-1">{t.home.quickActions}</h2>
+        <h2 className="text-sm font-semibold text-ink-2 mb-2">{t.home.quickActions}</h2>
         <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
           {quickActions.map((a) => {
             const Icon = a.icon;
@@ -60,19 +54,19 @@ export function HomePage() {
               <Link
                 key={a.action}
                 to={`/kirjaa?action=${a.action}`}
-                className={`${a.color} text-white rounded-2xl p-4 flex flex-col items-center gap-1 shadow-sm active:scale-[0.98] transition`}
+                className="card p-4 flex flex-col items-center gap-2 hover:bg-raised active:scale-[0.98] transition-[background-color,transform] duration-150"
               >
-                <Icon className="w-7 h-7" />
-                <span className="font-semibold text-sm">{a.label}</span>
+                <Icon className="w-6 h-6 text-accent" />
+                <span className="font-medium text-sm">{a.label}</span>
               </Link>
             );
           })}
           <Link
             to="/inventaario"
-            className="bg-slate-700 text-white rounded-2xl p-4 flex flex-col items-center gap-1 shadow-sm active:scale-[0.98] transition"
+            className="card p-4 flex flex-col items-center gap-2 hover:bg-raised active:scale-[0.98] transition-[background-color,transform] duration-150"
           >
-            <Warehouse className="w-7 h-7" />
-            <span className="font-semibold text-sm">{t.home.warehouse}</span>
+            <Warehouse className="w-6 h-6 text-accent" />
+            <span className="font-medium text-sm">{t.home.warehouse}</span>
           </Link>
         </div>
       </div>
@@ -81,14 +75,14 @@ export function HomePage() {
 
       {low.length > 0 && (
         <div className="card p-4">
-          <h2 className="text-sm font-semibold text-slate-500 mb-2">{t.home.outOfStock}</h2>
-          <ul className="divide-y divide-slate-100">
+          <h2 className="text-sm font-semibold text-ink-2 mb-2">{t.home.outOfStock}</h2>
+          <ul className="divide-y divide-line">
             {low.map((s) => (
               <li key={s.item_id} className="flex justify-between py-2 text-sm">
-                <Link to={`/inventaario/${s.item_id}`} className="font-medium text-slate-700">
+                <Link to={`/inventaario/${s.item_id}`} className="font-medium text-ink">
                   {s.name}
                 </Link>
-                <span className="text-red-600 font-semibold">
+                <span className="text-danger font-medium">
                   {fmtQty(s.stock, s.unit, s.pack_size, s.pack_unit)}
                 </span>
               </li>
@@ -97,38 +91,58 @@ export function HomePage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Link to="/sijainnit" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
-          <MapPin className="w-5 h-5 text-slate-500" />
+      {/* Työpöydällä samat linkit ovat sivupalkissa. */}
+      <div className="grid grid-cols-2 gap-3 md:hidden">
+        <Link to="/sijainnit" className="card p-4 flex items-center gap-3 text-sm font-medium text-ink">
+          <MapPin className="w-5 h-5 text-ink-2" />
           {t.home.locations}
         </Link>
-        <Link to="/tapahtumat" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
-          <Calendar className="w-5 h-5 text-slate-500" />
+        <Link to="/tapahtumat" className="card p-4 flex items-center gap-3 text-sm font-medium text-ink">
+          <Calendar className="w-5 h-5 text-ink-2" />
           {t.home.events}
         </Link>
-        <Link to="/riittavyys" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
-          <Gauge className="w-5 h-5 text-slate-500" />
+        <Link to="/riittavyys" className="card p-4 flex items-center gap-3 text-sm font-medium text-ink">
+          <Gauge className="w-5 h-5 text-ink-2" />
           {t.runway.title}
         </Link>
-        <Link to="/ennuste" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
-          <TrendingUp className="w-5 h-5 text-slate-500" />
+        <Link to="/ennuste" className="card p-4 flex items-center gap-3 text-sm font-medium text-ink">
+          <TrendingUp className="w-5 h-5 text-ink-2" />
           {t.home.forecast}
         </Link>
-        <Link to="/tuonti" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
-          <Upload className="w-5 h-5 text-slate-500" />
+        <Link to="/tuonti" className="card p-4 flex items-center gap-3 text-sm font-medium text-ink">
+          <Upload className="w-5 h-5 text-ink-2" />
           {t.home.importData}
         </Link>
-        <Link to="/tuoteryhmat" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700">
-          <Layers className="w-5 h-5 text-slate-500" />
+        <Link to="/tuoteryhmat" className="card p-4 flex items-center gap-3 text-sm font-medium text-ink">
+          <Layers className="w-5 h-5 text-ink-2" />
           {t.home.groups}
         </Link>
         {user?.is_admin && (
-          <Link to="/kayttajat" className="card p-4 flex items-center justify-center gap-2 font-medium text-slate-700 col-span-2">
-            <Users className="w-5 h-5 text-slate-500" />
+          <Link to="/kayttajat" className="card p-4 flex items-center gap-3 text-sm font-medium text-ink col-span-2">
+            <Users className="w-5 h-5 text-ink-2" />
             {t.home.users}
           </Link>
         )}
       </div>
+    </div>
+  );
+}
+
+// Tapahtuman nimi ja jäljellä olevat päivät. Ilman kestoa päiviä ei tiedetä,
+// joten silloin kerrotaan vain että tapahtuma on aktiivinen.
+function EventHeader({ event }: { event: EventRow }) {
+  const { data } = useQuery({
+    queryKey: ['runway', event.id],
+    queryFn: () => api.get<RunwayReport>(`/reports/runway?event_id=${event.id}`),
+  });
+  const remaining = data?.event.remaining_days ?? null;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-semibold">{event.name}</h1>
+      <p className="mt-1 text-sm text-ink-2">
+        {remaining !== null && remaining > 0 ? t.runway.remaining(remaining) : t.home.activeEventTag}
+      </p>
     </div>
   );
 }
@@ -150,22 +164,24 @@ function RunwayWarning({ eventId }: { eventId: number }) {
 
   return (
     <div className="card p-4">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h2 className="text-sm font-semibold text-slate-500">{t.home.runwayWarning}</h2>
-        <Link to={`/riittavyys?event=${eventId}`} className="text-sm text-brand font-medium inline-flex items-center">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2 className="text-sm font-semibold text-ink-2">{t.home.runwayWarning}</h2>
+        <Link to={`/riittavyys?event=${eventId}`} className="text-sm text-accent font-medium inline-flex items-center">
           {t.home.runwayAll}
           <ChevronRight className="w-4 h-4" />
         </Link>
       </div>
-      <ul className="space-y-3">
-        {risky.slice(0, 3).map((it) => (
+      <ul className="space-y-4">
+        {risky.slice(0, 3).map((it, i, shown) => (
           <li key={it.item_id}>
             <div className="flex justify-between items-baseline gap-2 text-sm">
-              <Link to={`/inventaario/${it.item_id}`} className="font-medium text-slate-700">
+              <Link to={`/inventaario/${it.item_id}`} className="font-medium text-ink">
                 {it.name}
               </Link>
-              <span className={it.verdict === 'ei_riita' ? 'text-red-600 font-semibold' : 'text-amber-700'}>
-                {it.runway_avg !== null && t.runway.lasts(t.runway.days(fmtDays(it.runway_avg)))}
+              <span className={it.verdict === 'ei_riita' ? 'text-danger font-medium' : 'text-warn'}>
+                {it.runway_avg === 0
+                  ? t.runway.runOut
+                  : it.runway_avg !== null && t.runway.lasts(t.runway.days(fmtDays(it.runway_avg)))}
               </span>
             </div>
             <RunwayBar
@@ -181,11 +197,11 @@ function RunwayWarning({ eventId }: { eventId: number }) {
                 remaining
               )}
               compact
+              showEndLabel={i === shown.length - 1}
             />
           </li>
         ))}
       </ul>
-      <div className="mt-2 text-xs text-slate-400">{t.runway.remaining(remaining)}</div>
     </div>
   );
 }

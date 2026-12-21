@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, lookupBarcode, Item, Category, ItemGroup } from '../api';
-import { Spinner, ErrorMsg, Modal, CategoryChip } from '../components/ui';
+import { Plus } from 'lucide-react';
+import { Spinner, ErrorMsg, Modal, QtyStack } from '../components/ui';
 import { ItemThumb } from '../components/ItemPhoto';
 import { ScanButton } from '../components/BarcodeScanner';
-import { fmtQty, parseNum } from '../lib/format';
+import { parseNum } from '../lib/format';
 import { t } from '../i18n';
 
 const TABS: Category[] = ['ruoka', 'tavara', 'kaluste'];
@@ -58,8 +59,9 @@ export function InventoryPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">{t.inventory.title}</h1>
+        <h1 className="text-2xl font-semibold">{t.inventory.title}</h1>
         <button className="btn-primary py-2 px-3 text-sm" onClick={() => setShowCreate(true)}>
+          <Plus className="w-4 h-4" />
           {t.inventory.newItem}
         </button>
       </div>
@@ -75,19 +77,19 @@ export function InventoryPage() {
       </div>
 
       {scanMsg && (
-        <div className="rounded-xl bg-amber-50 text-amber-800 px-4 py-3 text-sm">
+        <div className="rounded-control bg-warn-soft text-warn px-4 py-3 text-sm">
           {scanMsg.text}
           {scanMsg.hint && <span className="block text-xs mt-1">{scanMsg.hint}</span>}
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-1 bg-slate-200 rounded-xl p-1">
+      <div className="grid grid-cols-3 gap-1 bg-track rounded-control p-1">
         {TABS.map((cat) => (
           <button
             key={cat}
             onClick={() => setParam('cat', cat)}
-            className={`py-2 rounded-lg text-sm font-semibold ${
-              tab === cat ? 'bg-white text-brand shadow-sm' : 'text-slate-500'
+            className={`py-2 rounded-lg text-sm font-medium ${
+              tab === cat ? 'bg-surface text-accent' : 'text-ink-2'
             }`}
           >
             {t.categories[cat]}
@@ -99,28 +101,27 @@ export function InventoryPage() {
       {error && <ErrorMsg error={error} />}
 
       {data && data.length === 0 && (
-        <div className="text-center text-slate-400 py-10">{t.inventory.empty}</div>
+        <div className="text-center text-ink-3 py-10">{t.inventory.empty}</div>
       )}
 
       <ul className="grid gap-2 sm:grid-cols-2">
         {data?.map((item) => (
           <li key={item.id}>
-            <Link to={itemLink(item.id)} className="card p-4 flex items-center gap-3">
+            <Link to={itemLink(item.id)} className="card p-3 pr-4 flex items-center gap-3 hover:bg-raised transition-colors">
               <ItemThumb item={item} />
               <div className="min-w-0 flex-1">
-                <div className="font-semibold truncate">{item.name}</div>
-                <div className="flex items-center gap-2 mt-1">
-                  <CategoryChip category={item.category} />
-                  {item.returnable ? (
-                    <span className="chip bg-teal-100 text-teal-800">{t.common.returnable}</span>
-                  ) : (
-                    <span className="chip bg-slate-100 text-slate-600">{t.common.consumable}</span>
-                  )}
+                <div className="font-medium truncate">{item.name}</div>
+                <div className="text-xs text-ink-3 mt-0.5">
+                  {item.returnable ? t.common.returnable : t.common.consumable}
                 </div>
               </div>
-              <div className={`text-right font-bold ${item.stock <= 0 ? 'text-red-600' : 'text-slate-800'}`}>
-                {fmtQty(item.stock, item.unit, item.pack_size, item.pack_unit)}
-              </div>
+              <QtyStack
+                qty={item.stock}
+                unit={item.unit}
+                packSize={item.pack_size}
+                packUnit={item.pack_unit}
+                className={`font-semibold ${item.stock <= 0 ? 'text-danger' : ''}`}
+              />
             </Link>
           </li>
         ))}
@@ -257,9 +258,9 @@ function CreateItemModal({
               </option>
             ))}
           </select>
-          <p className="text-xs text-slate-400 mt-1">{t.itemForm.groupHint}</p>
+          <p className="text-xs text-ink-3 mt-1">{t.itemForm.groupHint}</p>
           {groupMismatch && (
-            <p className="text-xs text-amber-700 mt-1">
+            <p className="text-xs text-warn mt-1">
               {t.itemForm.groupIncompatible(chosenGroup!.base_unit)}
             </p>
           )}

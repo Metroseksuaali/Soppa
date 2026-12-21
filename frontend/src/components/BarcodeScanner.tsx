@@ -222,11 +222,11 @@ export function BarcodeScanner({
       <div className="space-y-3">
         {cameraSupported ? (
           <>
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
+            <div className="relative rounded-control overflow-hidden bg-black aspect-[4/3]">
               <video ref={videoRef} className="w-full h-full object-cover" playsInline muted autoPlay />
               {/* Kohdistusviiva: kertoo mihin koodi asetetaan. */}
               {phase === 'live' && (
-                <div className="absolute inset-x-6 top-1/2 h-0.5 bg-red-500/80 rounded-full" />
+                <div className="absolute inset-x-6 top-1/2 h-0.5 bg-danger-fill rounded-full" />
               )}
               {phase !== 'live' && !error && (
                 <div className="absolute inset-0 flex items-center justify-center text-white text-sm px-6 text-center">
@@ -234,13 +234,13 @@ export function BarcodeScanner({
                 </div>
               )}
             </div>
-            {!error && <p className="text-xs text-slate-400">{t.barcode.aim}</p>}
+            {!error && <p className="text-xs text-ink-3">{t.barcode.aim}</p>}
           </>
         ) : (
-          <p className="text-sm text-slate-500">{t.barcode.noCameraApi}</p>
+          <p className="text-sm text-ink-2">{t.barcode.noCameraApi}</p>
         )}
 
-        {error && <div className="rounded-xl bg-amber-50 text-amber-800 px-4 py-3 text-sm">{error}</div>}
+        {error && <div className="rounded-control bg-warn-soft text-warn px-4 py-3 text-sm">{error}</div>}
 
         <div>
           <label className="label">{t.barcode.manualLabel}</label>
