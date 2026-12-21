@@ -25,6 +25,13 @@ export const t = {
     locations: 'Sijainnit',
     events: 'Tapahtumat',
     users: 'Käyttäjät',
+    // Sivupalkin ryhmäotsikot. Ensimmäinen ryhmä (perusnavigaatio) on
+    // tarkoituksella nimetön — otsikko sille ei kertoisi mitään.
+    groupMonitoring: 'Seuranta',
+    groupManage: 'Hallinta',
+    // Mobiilin alapalkin viides nappi: avaa loput näkymät, jotka eivät mahdu
+    // palkkiin. "Valikko" eikä "Lisää", ettei sekoitu kirjaustyyppiin Lisää.
+    more: 'Valikko',
   },
 
   // Yläpalkki
@@ -38,7 +45,7 @@ export const t = {
   // Yleiset, monessa paikassa käytetyt
   common: {
     back: 'Takaisin',
-    backHome: 'Etusivu',
+    close: 'Sulje',
     edit: 'Muokkaa',
     save: 'Tallenna',
     saving: 'Tallennetaan…',
@@ -80,6 +87,7 @@ export const t = {
 
   // Kirjautuminen
   login: {
+    subtitle: 'Kirjaudu sisään',
     username: 'Käyttäjätunnus',
     password: 'Salasana',
     submit: 'Kirjaudu',
@@ -89,11 +97,10 @@ export const t = {
 
   // Etusivu
   home: {
+    welcome: (name: string) => `Tervetuloa, ${name}`,
     activeEventTag: 'Aktiivinen tapahtuma',
     noEventNotice: 'Ei aktiivista tapahtumaa. Kirjaukset tallentuvat ilman tapahtumaleimaa.',
     setEvent: 'Aseta tapahtuma',
-    quickActions: 'Pikatoiminnot',
-    warehouse: 'Varasto',
     outOfStock: 'Loppu varastosta',
     runwayWarning: 'Loppumassa kesken tapahtuman',
     runwayAll: 'Katso kaikki',
@@ -103,21 +110,14 @@ export const t = {
     importData: 'Historiatuonti',
     groups: 'Tuoteryhmät',
     users: 'Käyttäjät',
-    actions: {
-      lisays: 'Lisää',
-      vienti: 'Vie',
-      palautus: 'Palauta',
-      kulutus: 'Kuluta',
-      inventointi: 'Inventoi',
-    } as Record<string, string>,
   },
 
   // Inventaario-listaus
   inventory: {
     title: 'Inventaario',
-    newItem: 'Uusi tuote',
-    search: 'Hae tuotetta',
-    empty: 'Ei tuotteita tässä kategoriassa',
+    newItem: '+ Uusi tuote',
+    search: 'Hae tuotetta…',
+    empty: 'Ei tuotteita tässä kategoriassa.',
   },
 
   // Uuden/muokattavan tuotteen lomake
@@ -146,7 +146,7 @@ export const t = {
     archive: 'Arkistoi',
     outAtLocations: 'Ulkona sijainneissa',
     history: 'Historia',
-    noHistory: 'Ei kirjauksia',
+    noHistory: 'Ei kirjauksia.',
     voided: '(peruttu)',
     counted: (val: string) => `Laskettu: ${val}`,
     voidButton: 'Peru',
@@ -195,7 +195,7 @@ export const t = {
     archivedItem: (name: string) => `Tuote ${name} on arkistoitu — palauta se käyttöön tuotesivulta.`,
     lookupFailed: 'Koodin haku epäonnistui.',
     // Tuotenäkymän kortti
-    none: 'Ei viivakoodeja',
+    none: 'Ei viivakoodeja.',
     hint: 'Liitä tuotteen pakkauksen viivakoodi, niin sen löytää kirjatessa skannaamalla.',
     add: 'Lisää koodi',
     added: (code: string) => `Viivakoodi ${code} liitetty.`,
@@ -206,13 +206,31 @@ export const t = {
   // Kirjaa-näkymä
   log: {
     title: 'Kirjaa',
+    // Toimintojen nimet käskymuodossa (napit ja otsikko). Kirjaustyypin nimi
+    // substantiivina on t.movementTypes — sitä käytetään vahvistuksissa ja lokissa.
+    actions: {
+      lisays: 'Lisää',
+      vienti: 'Vie',
+      palautus: 'Palauta',
+      kulutus: 'Käytä',
+      inventointi: 'Inventoi',
+    } as Record<string, string>,
     done: (type: string, item: string) => `${type} kirjattu: ${item}`,
-    step1Item: '1. Tuote',
+    // Toiminto valitaan ensin ja se näkyy koko ajan — vaiheiden numerot ovat
+    // teksteissä, joten järjestystä ei voi vaihtaa koskematta näihin.
+    step1Action: '1. Toiminto',
+    step2Item: '2. Tuote',
     balance: (val: string) => `Saldo: ${val}`,
     change: 'Vaihda',
-    noMatches: 'Ei osumia',
-    noReturnable: 'Ei palautuvia (vietäviä) tuotteita',
-    step2Action: '2. Toiminto',
+    noMatches: 'Ei osumia.',
+    noReturnable: 'Ei palautuvia (vietäviä) tuotteita.',
+    // Kerrotaan miksi lista on lyhyempi kuin inventaariossa.
+    onlyReturnableShown: 'Vie ja palauta koskevat vain palautuvia tuotteita, joten lista näyttää vain ne.',
+    // Kun valittu tuote ei kelpaa valitulle toiminnolle, sanotaan se — ennen
+    // tämä vaihtoi toiminnon lisäykseksi käyttäjän huomaamatta.
+    returnableOnlyBlocked: (action: string, item: string) =>
+      `${action} ei sovi tuotteelle ${item}, koska se on kuluva. Valitse palautuva tuote tai toinen toiminto.`,
+    returnableOnlyShort: 'Vain palautuville tuotteille',
     step3Counted: (unit: string) => `3. Laskettu määrä (${unit})`,
     currentBalance: (val: string) => `Nykysaldo: ${val}`,
     step3Quantity: (unit: string) => `3. Määrä (${unit})`,
@@ -243,7 +261,7 @@ export const t = {
   // Sijaintinäkymä (mitä täällä on + palautus)
   locationDetail: {
     outNow: 'Ulkona nyt',
-    outEmpty: 'Täällä ei ole mitään ulkona',
+    outEmpty: 'Täällä ei ole mitään ulkona.',
     returnHint: 'Rastita mitä sait haettua. Määrää voi muuttaa, jos osa jää.',
     selectAll: 'Valitse kaikki',
     clearSelection: 'Tyhjennä',
@@ -254,7 +272,7 @@ export const t = {
     consumedHere: 'Kulutettu täällä',
     consumedInEvent: (name: string) => `Tapahtumassa ${name}`,
     consumedAllTime: 'Kaikki kirjaukset (ei aktiivista tapahtumaa)',
-    consumedEmpty: 'Ei kulutuskirjauksia tähän sijaintiin',
+    consumedEmpty: 'Ei kulutuskirjauksia tähän sijaintiin.',
   },
 
   // Tapahtumat
@@ -298,17 +316,17 @@ export const t = {
     show: 'Näytä',
     rename: 'Nimeä uudelleen',
     members: 'Ryhmän tuotteet',
-    noMembers: 'Ei tuotteita tässä ryhmässä',
+    noMembers: 'Ei tuotteita tässä ryhmässä.',
     factor: (itemUnit: string, factor: string, baseUnit: string) =>
       `1 ${itemUnit} = ${factor} ${baseUnit}`,
     factorMissing: 'Yksikköä ei voi muuntaa',
-    empty: 'Ei tuoteryhmiä',
+    empty: 'Ei tuoteryhmiä.',
   },
 
   // Käyttäjät
   users: {
     title: 'Käyttäjät',
-    newButton: 'Uusi käyttäjä',
+    newButton: '+ Uusi',
     adminTag: 'Admin',
     inactiveTag: 'Poissa',
     createTitle: 'Uusi käyttäjä',
@@ -330,7 +348,7 @@ export const t = {
     choosePrompt: 'Valitse tapahtuma nähdäksesi raportin.',
     exportCsv: 'Vie CSV',
     perItem: 'Yhteenveto per tuote',
-    noMovements: 'Ei kirjauksia tässä tapahtumassa',
+    noMovements: 'Ei kirjauksia tässä tapahtumassa.',
     added: 'Lisätty',
     item: 'Tuote',
     addedSponsored: 'Tästä sponsorilta',
@@ -437,7 +455,7 @@ export const t = {
     lineLabel: (n: number) => `rivi ${n}`,
     doImport: (n: number) => `Tuo ${n} riviä`,
     importing: 'Tuodaan…',
-    nothingToImport: 'Ei kelvollisia rivejä',
+    nothingToImport: 'Ei kelvollisia rivejä.',
     doneTitle: 'Tuonti valmis',
     doneBody: (rows: number, event: string) => `${rows} riviä tapahtumaan ${event}.`,
     doneBalancing: (n: number) => `Lisäksi ${n} tasaavaa lisäystä, jotta varastosaldo säilyi ennallaan.`,
@@ -448,7 +466,7 @@ export const t = {
     batchesTitle: 'Aiemmat tuonnit',
     batchRow: (rows: number, from: string, to: string) => `${rows} kirjausta · ${from}–${to}`,
     batchVoided: 'peruttu',
-    noBatches: 'Ei tuonteja',
+    noBatches: 'Ei tuonteja.',
   },
 
   // Kulutusennuste
@@ -530,7 +548,7 @@ export const t = {
     statsHint: 'Valittujen tapahtumien yhteenlaskettu menekki — ja kertymä tapahtuma kerrallaan.',
     statsAllTime: 'Koko historia',
     statsSelected: 'Valitut tapahtumat',
-    statsEmpty: 'Ei kulutuskirjauksia',
+    statsEmpty: 'Ei kulutuskirjauksia.',
     cumulative: 'Kertymä',
     noEvent: 'Ei tapahtumaa',
   },

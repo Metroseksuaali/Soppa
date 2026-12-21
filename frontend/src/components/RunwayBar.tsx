@@ -13,10 +13,10 @@ import { t } from '../i18n';
 // Tapahtuman loppuviiva on palkkia korkeampi ja samanlainen kaikkialla missä palkki näkyy.
 
 const VERDICT_BAR: Record<RunwayVerdict, string> = {
-  ei_riita: 'bg-danger-fill',
-  tiukalla: 'bg-warn-fill',
-  riittaa: 'bg-accent',
-  ei_verdiktia: 'bg-ink-3',
+  ei_riita: 'bg-red-500',
+  tiukalla: 'bg-amber-500',
+  riittaa: 'bg-emerald-500',
+  ei_verdiktia: 'bg-fg-subtle',
 };
 
 interface RunwayBarProps {
@@ -64,7 +64,7 @@ export function RunwayBar({
     <div className={compact ? 'mt-2' : 'mt-3'}>
       <div className="relative">
         <div
-          className={`relative rounded-full bg-track overflow-hidden ${'h-2'}`}
+          className={`relative rounded-full bg-line overflow-hidden ${'h-2'}`}
           role="img"
           aria-label={ariaLabel}
         >
@@ -82,14 +82,14 @@ export function RunwayBar({
 
         {/* Tapahtuman loppu. Skaalasta johtuen aina puolivälissä. */}
         <div
-          className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-ink"
+          className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-fg"
           aria-hidden="true"
         />
       </div>
 
       {showEndLabel && (
         <div className="relative h-4 mt-1.5">
-          <span className="absolute left-1/2 -translate-x-1/2 text-xs text-ink-3 whitespace-nowrap">
+          <span className="absolute left-1/2 -translate-x-1/2 text-2xs text-fg-muted whitespace-nowrap">
             {t.runway.barEnd}
           </span>
         </div>

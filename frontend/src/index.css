@@ -2,52 +2,66 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Teematokenit (RGB-kanavat Tailwindin läpinäkyvyyksiä varten). Luokat: tailwind.config.js.
-   ink = teksti (ink-2 toissijainen, ink-3 vaimea, vähintään 4.5:1 pinnoillaan). */
+/* ==========================================================================
+   Väritokenit
+   Yksi totuuden lähde teemaväreille. Arvot ovat RGB-kanavia ilman rgb()-
+   kääreen, koska tailwind.config.js kääräisee ne muotoon
+   rgb(var(--c-x) / <alpha-value>) — näin bg-surface ja bg-brand/20 toimivat
+   molemmat. Uusi koodi käyttää VAIN semanttisia luokkia (bg-surface, text-fg,
+   border-line …), ei slate-*-värejä. Ks. DESIGN.md.
+   ========================================================================== */
 :root {
   color-scheme: light;
-  --page: 244 245 245;
-  --surface: 255 255 255;
-  --raised: 240 242 242;
-  --track: 225 229 229;
-  --line: 231 234 234;
-  --line-strong: 207 212 212;
-  --ink: 23 27 27;
-  --ink-2: 75 83 83;
-  --ink-3: 98 106 106;
-  --accent: 15 118 110;
-  --bar: 15 118 110;
-  --danger: 185 40 34;
-  --danger-soft: 252 235 233;
-  --danger-fill: 201 52 45;
-  --warn: 138 82 0;
-  --warn-soft: 252 242 220;
-  --warn-fill: 219 148 16;
-  --ok: 20 108 66;
-  --ok-soft: 228 243 235;
+
+  --c-bg: 246 247 249; /* sivun pohja */
+  --c-surface: 255 255 255; /* kortit, palkit, modaalit */
+  --c-surface-2: 241 243 246; /* hover, korostettu rivi, täyttö */
+  --c-line: 226 231 237; /* reunat, jakajat */
+  --c-line-strong: 203 211 221; /* kentän reuna, vahvempi jakaja */
+  --c-fg: 16 21 28; /* leipäteksti, otsikot */
+  --c-fg-muted: 92 102 114; /* toissijainen teksti */
+  --c-fg-subtle: 138 149 163; /* pikkuteksti, ikonit, placeholder */
+
+  /* Assemblyn ilme: violetti pääväri + teal-tehoste, ja näiden liukuväri
+     tunnuspinnoilla (logolaatta, kirjautuminen). Ks. DESIGN.md. */
+  --c-brand: 124 58 237; /* täyttö: napit */
+  --c-brand-fg: 255 255 255; /* teksti brand-täytön päällä */
+  --c-brand-ink: 109 40 217; /* brandin värinen teksti tavallisella pinnalla */
+  --c-brand-hover: 109 40 217;
+  --c-brand-soft: 237 233 254; /* sävypinta: aktiivinen navilinkki, merkit */
+  --c-accent: 13 148 136; /* teal-tehoste: liukuvärin toinen pää, korostukset */
+  --c-accent-ink: 15 118 110;
+  --c-accent-soft: 204 251 241;
+  --g-from: 124 58 237; /* liukuvärin päät (kirkkaammat kuin täyttövärit) */
+  --g-to: 20 184 166;
 }
 
 :root.dark {
   color-scheme: dark;
-  --page: 19 21 21;
-  --surface: 27 29 29;
-  --raised: 38 41 41;
-  --track: 53 57 57;
-  --line: 43 46 46;
-  --line-strong: 66 71 71;
-  --ink: 237 239 239;
-  --ink-2: 170 176 176;
-  --ink-3: 146 153 153;
-  --accent: 94 196 184;
-  --bar: 12 70 65;
-  --danger: 243 133 126;
-  --danger-soft: 62 32 31;
-  --danger-fill: 201 62 55;
-  --warn: 228 176 80;
-  --warn-soft: 53 42 20;
-  --warn-fill: 214 150 34;
-  --ok: 108 200 152;
-  --ok-soft: 24 48 35;
+
+  --c-bg: 11 15 20;
+  --c-surface: 20 26 33;
+  --c-surface-2: 28 36 46;
+  --c-line: 38 47 58;
+  --c-line-strong: 55 67 81;
+  --c-fg: 232 237 243;
+  --c-fg-muted: 154 167 181;
+  --c-fg-subtle: 107 119 135;
+
+  /* Täyttöväri pidetään tummassa teemassa samana violettina, jotta valkoinen
+     teksti sen päällä säilyttää kontrastin; tekstivärit vaalenevat. */
+  --c-brand: 124 58 237;
+  --c-brand-fg: 255 255 255;
+  /* Tekstiväri vaalenee reilusti: sama violetti jolla täyttö tehdään on
+     lukukelvoton tekstinä lähes mustaa vasten. */
+  --c-brand-ink: 196 181 253;
+  --c-brand-hover: 139 92 246;
+  --c-brand-soft: 47 35 88;
+  --c-accent: 13 148 136;
+  --c-accent-ink: 94 234 212;
+  --c-accent-soft: 17 61 57;
+  --g-from: 139 92 246;
+  --g-to: 45 212 191;
 }
 
 html,
@@ -58,47 +72,81 @@ body,
 
 body {
   margin: 0;
+  background: rgb(var(--c-bg));
+  color: rgb(var(--c-fg));
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-variant-numeric: tabular-nums;
-  @apply bg-page text-ink;
-}
-
-@layer base {
-  :where(a, button):focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-accent;
-  }
-  input[type='checkbox'] {
-    accent-color: #0f766e;
-  }
-  .lucide {
-    stroke-width: 1.5;
-  }
 }
 
 @layer components {
+  /* --- Napit: kompakti ulkoasu, mutta aina >=44px kosketusala --- */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-control px-4 py-3 font-medium text-base transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 min-h-touch text-sm font-semibold
+      transition-colors active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40;
   }
   .btn-primary {
-    @apply btn bg-brand text-white hover:bg-brand-dark;
+    @apply btn bg-brand text-brand-fg hover:bg-brand-dark;
   }
   .btn-secondary {
-    @apply btn bg-surface text-ink border border-line-strong hover:bg-raised;
+    @apply btn bg-surface text-fg border border-line-strong hover:bg-surface-2;
   }
   .btn-danger {
-    @apply btn bg-danger-fill text-white hover:bg-danger-fill/90;
+    @apply btn bg-red-600 text-white hover:bg-red-700;
   }
+  /* Tiheisiin riveihin ja korttien nurkkiin — ei täytä 44px:ää, joten älä
+     käytä ensisijaisiin mobiilitoimintoihin. */
+  .btn-sm {
+    @apply min-h-0 h-9 px-2.5 text-xs;
+  }
+
+  /* HUOM: mobiilissa 16px (text-base) on pakko — iOS Safari zoomaa kenttään
+     jonka fontti on alle 16px. Työpöydällä tiheämpi 14px. */
   .input {
-    @apply w-full rounded-control border border-line-strong bg-surface text-ink px-4 py-3 text-base outline-none placeholder:text-ink-3 focus:border-accent focus:ring-2 focus:ring-accent/30;
+    @apply w-full rounded-lg border border-line-strong bg-surface text-fg px-3 py-2.5 min-h-touch
+      text-base sm:text-sm
+      outline-none placeholder:text-fg-subtle focus:border-brand focus:ring-2 focus:ring-brand/25;
   }
   .label {
-    @apply block text-sm font-medium text-ink-2 mb-1;
+    @apply block text-xs font-medium text-fg-muted mb-1;
   }
+
+  /* --- Pinnat: reuna erottaa kortin, ei varjo (varjo katoaa tummassa) --- */
   .card {
-    @apply bg-surface rounded-2xl border border-line;
+    @apply bg-surface rounded-xl border border-line;
   }
   .chip {
-    @apply inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center rounded-md px-2 py-0.5 text-2xs font-semibold;
+  }
+  /* Osion pikkuotsikko listojen ja korttiryhmien yllä. */
+  .section-title {
+    @apply text-2xs font-semibold uppercase tracking-wider text-fg-subtle;
+  }
+}
+
+@layer utilities {
+  /* Assembly-liukuväri. Vain tunnuspinnoille (logolaatta, kirjautumisen
+     otsikko) — ei napeille, korteille eikä palkeille. */
+  .bg-brand-gradient {
+    background-image: linear-gradient(135deg, rgb(var(--g-from)), rgb(var(--g-to)));
+  }
+  /* Liukuväri tekstissä. Vain isoille otsikoille: leikattu väri ei kunnioita
+     kontrastisääntöjä pienessä koossa. */
+  .text-brand-gradient {
+    background-image: linear-gradient(115deg, rgb(var(--g-from)), rgb(var(--g-to)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Määrät ja päivämäärät listoissa: samanleveät numerot pitävät sarakkeet
+     suorassa. */
+  .nums {
+    font-variant-numeric: tabular-nums;
+  }
+  /* iOS:n kotipainikkeen alue (index.html: viewport-fit=cover). */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }

@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, User } from '../api';
 import { useAuth } from '../auth';
-import { ArrowLeft } from 'lucide-react';
 import { Spinner, ErrorMsg, Modal } from '../components/ui';
 import { t } from '../i18n';
 
@@ -22,9 +21,8 @@ export function UsersPage() {
 
   return (
     <div className="space-y-4 md:max-w-2xl">
-      <Link to="/" className="inline-flex items-center gap-1 text-accent text-sm font-medium"><ArrowLeft className="w-4 h-4" />{t.common.backHome}</Link>
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{t.users.title}</h1>
+        <h1 className="text-xl font-bold">{t.users.title}</h1>
         <button className="btn-primary py-2 px-3 text-sm" onClick={() => setShowCreate(true)}>
           {t.users.newButton}
         </button>
@@ -37,14 +35,16 @@ export function UsersPage() {
         {data?.map((u) => (
           <li key={u.id} className="card p-4 flex items-center justify-between">
             <div>
-              <div className="font-medium">
+              <div className="font-semibold">
                 {u.display_name}
-                {u.is_admin && <span className="chip bg-raised text-ink-2 ml-2">{t.users.adminTag}</span>}
-                {!u.active && <span className="chip bg-raised text-ink-2 ml-2">{t.users.inactiveTag}</span>}
+                {u.is_admin && <span className="chip bg-brand/10 text-brand-ink ml-2">{t.users.adminTag}</span>}
+                {!u.active && (
+                  <span className="chip bg-red-500/10 text-red-700 dark:text-red-300 ml-2">{t.users.inactiveTag}</span>
+                )}
               </div>
-              <div className="text-sm text-ink-3">@{u.username}</div>
+              <div className="text-sm text-fg-subtle">@{u.username}</div>
             </div>
-            <button className="text-sm text-accent font-medium" onClick={() => setEdit(u)}>
+            <button className="text-sm text-brand-ink font-medium min-h-touch" onClick={() => setEdit(u)}>
               {t.common.edit}
             </button>
           </li>

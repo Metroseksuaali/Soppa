@@ -50,6 +50,12 @@ export function barcodeCameraSupported(): boolean {
   return !!navigator.mediaDevices?.getUserMedia;
 }
 
+/** Skannausnapin tyyli kun se on hakukentän sisällä oikeassa laidassa. Kentän
+ *  pitää olla `relative`-säiliössä ja sillä `pr-11`, ettei teksti mene ikonin
+ *  alle. `h-full w-11` antaa koko 44px kosketusalan ilman kiinteitä mittoja. */
+export const SCAN_IN_FIELD =
+  'absolute right-0 top-0 h-full w-11 inline-flex items-center justify-center rounded-lg text-fg-muted hover:text-fg transition-colors';
+
 /** Skannausnappi, joka avaa lukijan. onDetect saa luetun koodin ja ikkuna sulkeutuu. */
 export function ScanButton({
   onDetect,
@@ -222,11 +228,11 @@ export function BarcodeScanner({
       <div className="space-y-3">
         {cameraSupported ? (
           <>
-            <div className="relative rounded-control overflow-hidden bg-black aspect-[4/3]">
+            <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
               <video ref={videoRef} className="w-full h-full object-cover" playsInline muted autoPlay />
               {/* Kohdistusviiva: kertoo mihin koodi asetetaan. */}
               {phase === 'live' && (
-                <div className="absolute inset-x-6 top-1/2 h-0.5 bg-danger-fill rounded-full" />
+                <div className="absolute inset-x-6 top-1/2 h-0.5 bg-red-500/80 rounded-full" />
               )}
               {phase !== 'live' && !error && (
                 <div className="absolute inset-0 flex items-center justify-center text-white text-sm px-6 text-center">
@@ -234,13 +240,15 @@ export function BarcodeScanner({
                 </div>
               )}
             </div>
-            {!error && <p className="text-xs text-ink-3">{t.barcode.aim}</p>}
+            {!error && <p className="text-xs text-fg-subtle">{t.barcode.aim}</p>}
           </>
         ) : (
-          <p className="text-sm text-ink-2">{t.barcode.noCameraApi}</p>
+          <p className="text-sm text-fg-muted">{t.barcode.noCameraApi}</p>
         )}
 
-        {error && <div className="rounded-control bg-warn-soft text-warn px-4 py-3 text-sm">{error}</div>}
+        {error && (
+          <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">{error}</div>
+        )}
 
         <div>
           <label className="label">{t.barcode.manualLabel}</label>

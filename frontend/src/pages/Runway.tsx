@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, EventRow, RunwayItem, RunwayReport, RunwayVerdict } from '../api';
-import { Spinner, ErrorMsg, CategoryLabel } from '../components/ui';
+import { Spinner, ErrorMsg, CategoryChip } from '../components/ui';
 import { RunwayBar } from '../components/RunwayBar';
 import { fmtQty, fmtQtyApprox, fmtDays } from '../lib/format';
 import { t } from '../i18n';
@@ -14,10 +14,10 @@ import { t } from '../i18n';
 // synny riviä: arviota ei esitetä ilman dataa.
 
 const VERDICT_CHIP: Record<RunwayVerdict, string> = {
-  ei_riita: 'bg-danger-soft text-danger',
-  tiukalla: 'bg-warn-soft text-warn',
-  riittaa: 'bg-ok-soft text-ok',
-  ei_verdiktia: 'bg-raised text-ink-2',
+  ei_riita: 'bg-red-500/10 text-red-700 dark:text-red-300',
+  tiukalla: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  riittaa: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  ei_verdiktia: 'bg-surface-2 text-fg',
 };
 
 export function RunwayPage() {
@@ -51,8 +51,8 @@ export function RunwayPage() {
   return (
     <div className="space-y-4 md:max-w-3xl">
       <div>
-        <h1 className="text-2xl font-semibold">{t.runway.title}</h1>
-        <p className="text-sm text-ink-2 mt-1">{t.runway.intro}</p>
+        <h1 className="text-xl font-bold">{t.runway.title}</h1>
+        <p className="text-sm text-fg-muted mt-1">{t.runway.intro}</p>
       </div>
 
       <div className="card p-4">
@@ -72,7 +72,7 @@ export function RunwayPage() {
         </select>
       </div>
 
-      {eventId === null && <div className="text-ink-3 text-center py-8">{t.runway.choosePrompt}</div>}
+      {eventId === null && <div className="text-fg-subtle text-center py-8">{t.runway.choosePrompt}</div>}
       {isLoading && <Spinner />}
       {error && <ErrorMsg error={error} />}
 
@@ -86,7 +86,7 @@ function RunwayResult({ report }: { report: RunwayReport }) {
   const remaining = event.remaining_days;
 
   if (items.length === 0) {
-    return <div className="card p-4 text-sm text-ink-2">{t.runway.noConsumption}</div>;
+    return <div className="card p-4 text-sm text-fg-muted">{t.runway.noConsumption}</div>;
   }
 
   const bad = items.filter((i) => i.verdict === 'ei_riita').length;
@@ -97,13 +97,13 @@ function RunwayResult({ report }: { report: RunwayReport }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{event.name}</h2>
         {remaining !== null && remaining > 0 && (
-          <span className="text-sm text-ink-2">{t.runway.remaining(remaining)}</span>
+          <span className="text-sm text-fg-muted">{t.runway.remaining(remaining)}</span>
         )}
       </div>
 
       {/* Miksi verdiktiä ei voi antaa — kerrotaan suoraan eikä arvata kestoa. */}
       {event.days_manual === null && (
-        <div className="rounded-control bg-warn-soft text-warn px-4 py-3 text-sm">
+        <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">
           {t.runway.noDuration}{' '}
           <Link to="/tapahtumat" className="underline font-medium">
             {t.runway.setDuration}
@@ -111,21 +111,21 @@ function RunwayResult({ report }: { report: RunwayReport }) {
         </div>
       )}
       {event.days_manual !== null && event.starts_at === null && (
-        <div className="rounded-control bg-warn-soft text-warn px-4 py-3 text-sm">{t.runway.noStart}</div>
+        <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">{t.runway.noStart}</div>
       )}
       {remaining === 0 && (
-        <div className="rounded-control bg-raised text-ink-2 px-4 py-3 text-sm">{t.runway.eventOver}</div>
+        <div className="rounded-lg bg-surface-2 text-fg-muted px-3 py-2 text-sm">{t.runway.eventOver}</div>
       )}
 
       {remaining !== null && remaining > 0 && (
         <div className="text-sm font-medium">
           {bad === 0 && tight === 0 ? (
-            <span className="text-ok">{t.runway.allOk}</span>
+            <span className="text-emerald-700 dark:text-emerald-300">{t.runway.allOk}</span>
           ) : (
             <span className="flex flex-wrap gap-2">
-              {bad > 0 && <span className="chip bg-danger-soft text-danger">{t.runway.summaryBad(bad)}</span>}
+              {bad > 0 && <span className="chip bg-red-500/10 text-red-700 dark:text-red-300">{t.runway.summaryBad(bad)}</span>}
               {tight > 0 && (
-                <span className="chip bg-warn-soft text-warn">{t.runway.summaryTight(tight)}</span>
+                <span className="chip bg-amber-500/10 text-amber-700 dark:text-amber-300">{t.runway.summaryTight(tight)}</span>
               )}
             </span>
           )}
@@ -154,11 +154,11 @@ function RunwayRow({ item, remainingDays }: { item: RunwayItem; remainingDays: n
   return (
     <div className="p-4">
       <div className="flex items-start justify-between gap-3">
-        <Link to={`/inventaario/${item.item_id}`} className="font-medium text-ink">
+        <Link to={`/inventaario/${item.item_id}`} className="font-medium text-fg">
           {item.name}
         </Link>
-        <div className="flex items-center gap-2 shrink-0">
-          <CategoryLabel category={item.category} />
+        <div className="flex items-center gap-1.5 shrink-0">
+          <CategoryChip category={item.category} />
           {hasVerdict && (
             <span className={`chip ${VERDICT_CHIP[item.verdict]}`}>{t.runway.verdicts[item.verdict]}</span>
           )}
@@ -183,7 +183,7 @@ function RunwayRow({ item, remainingDays }: { item: RunwayItem; remainingDays: n
 
       <div className="mt-2 text-sm">
         <span className="font-medium">{lastsText(item)}</span>
-        <span className="text-ink-3"> · {basis}</span>
+        <span className="text-fg-subtle"> · {basis}</span>
       </div>
 
       <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
@@ -194,16 +194,20 @@ function RunwayRow({ item, remainingDays }: { item: RunwayItem; remainingDays: n
       {/* Puuttuva määrä: "ei riitä" kertoo keskimenekin vajeen, "tiukalla" sen
           vajeen joka syntyisi vain jos jokainen päivä olisi kovin havaittu. */}
       {item.to_buy !== null && (
-        <div className={`mt-2 text-sm font-medium ${item.verdict === 'ei_riita' ? 'text-danger' : 'text-warn'}`}>{t.runway.shortfall(approx(item.to_buy))}</div>
+        <div
+          className={`mt-1.5 text-sm font-semibold ${
+            item.verdict === 'ei_riita' ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-300'
+          }`}
+        >{t.runway.shortfall(approx(item.to_buy))}</div>
       )}
       {item.to_buy === null && item.verdict === 'tiukalla' && item.to_buy_worst !== null && (
-        <div className="mt-1.5 text-sm text-warn">
+        <div className="mt-1.5 text-sm text-amber-700 dark:text-amber-300">
           {t.runway.shortfallWorst(approx(item.to_buy_worst))}
         </div>
       )}
 
       {hasVerdict && (
-        <div className="mt-1 text-xs text-ink-3">{t.runway.verdictHint[hint]}</div>
+        <div className="mt-1 text-xs text-fg-subtle">{t.runway.verdictHint[hint]}</div>
       )}
     </div>
   );
@@ -224,8 +228,8 @@ function lastsText(item: RunwayItem): string {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <span className="text-ink-3">{label}: </span>
-      <span className="font-medium text-ink">{value}</span>
+      <span className="text-fg-subtle">{label}: </span>
+      <span className="font-medium text-fg nums">{value}</span>
     </div>
   );
 }

@@ -2,7 +2,8 @@
 
 Ohjeistus Claude Codelle (ja kehittäjille) tässä repossa työskentelyyn. Lue tämä ennen
 muutosten tekemistä. Tarkka toteutusmäärittely on [SPEC.md](SPEC.md) — se on totuuden lähde
-domain-säännöille.
+domain-säännöille, ja [DESIGN.md](DESIGN.md) on totuuden lähde ulkoasulle (värit, tiheys,
+komponenttiluokat). Lue DESIGN.md ennen kuin kosket tyyleihin.
 
 ## Mikä tämä on
 
@@ -26,6 +27,7 @@ mihin tapahtumaan), ja raportit ovat pelkkää lokin suodatusta.
 ## Repo-rakenne
 
 ```
+package.json               Vain juuren kehitysskriptit (dev / install:all / build), ei riippuvuuksia
 docker-compose.yml         Tuotantopino: db + app + caddy
 docker-compose.local.yml   Paikallistesti: julkaisee app-portin, ei Caddyä
 Caddyfile                  Reverse proxy + Let's Encrypt TLS
@@ -67,7 +69,7 @@ frontend/
                            Events, Reports, Forecast (kulutusennuste), Runway (riittävyys),
                            Import (historiatuonti), Groups (tuoteryhmät), Users
     lib/importParse.ts     Liitetyn taulukon jäsennys tuontiriveiksi (päivä, määrä, tuotenimi)
-scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh
+scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh, dev.mjs (aja molemmat)
 ```
 
 ## Domain-malli (lue tämä ennen kuin kosket movements-logiikkaan)
@@ -153,6 +155,16 @@ Kategoriat (`t.categories`), kirjaustyypit (`t.movementTypes`) ja jaetut sanat (
 ovat myös siellä. Sovellus on yksikielinen (suomi); rakenne on valmis monistettavaksi jos
 tarvitaan lisää kieliä.
 
+## Ulkoasu
+
+Säännöt ovat [DESIGN.md](DESIGN.md):ssä; tässä vain tärkeimmät: värit tulevat **tokeneista**
+([index.css](frontend/src/index.css) + [tailwind.config.js](frontend/tailwind.config.js)),
+eli uusi koodi käyttää `bg-surface` / `text-fg` / `border-line` -tyyppisiä semanttisia
+luokkia — **ei** `slate-*`-luokkia, heksavärejä eikä `dark:`-variantteja (tumma teema on
+tokenien vaihto). Ilme on Assemblyn: violetti pääväri, teal tehoste, liukuväri vain
+tunnuspinnoilla. `index.css`:n lopussa on väliaikainen `!important`-yhteensopivuuslohko
+migroimattomille sivuille — sitä ei laajenneta.
+
 ## Ajaminen
 
 **Tuotanto** (vaatii julkisen domainin + DNS:n Caddyn TLS:lle):
@@ -168,8 +180,13 @@ Käynnistys ajaa migraatiot + seedin automaattisesti. Kirjaudu `ADMIN_USERNAME`/
 docker compose -f docker-compose.yml -f docker-compose.local.yml up -d db app
 ```
 
-**Kehitys** (hot reload): `cd backend && npm run dev` sekä `cd frontend && npm run dev`
-(Vite portissa 5173 proxyttaa `/api` -> `localhost:8080`). Aseta backendille `COOKIE_SECURE=false`.
+**Kehitys** (hot reload): juuresta `npm run dev` käynnistää molemmat
+([scripts/dev.mjs](scripts/dev.mjs), nollariippuvuus). Vite portissa 5173 proxyttaa `/api` ->
+`localhost:8080`. Skripti lukee juuren `.env`:n ja välittää sen lapsiprosesseille — **backendissä
+itsessään ei ole `dotenv`ia**, joten käsin ajettaessa muuttujat on asetettava kuoreen. Kehityksen
+`DATABASE_URL` osoittaa `localhost`iin, ei Composen `db`-hostnameen (db-palvelu ei julkaise porttia).
+Skripti asettaa `NODE_ENV=development` + `COOKIE_SECURE=false`, ellei niitä ole jo annettu.
+Palvelut voi yhä ajaa erikseen: `cd backend && npm run dev`, `cd frontend && npm run dev`.
 
 ## Konventiot & sudenkuopat
 
@@ -193,10 +210,6 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up -d db app
   Ruoka-välilehdelle.
 - **Reittien järjestys:** `GET /api/items/lookup` on rekisteröitävä ennen `GET /:id`:tä,
   muuten Express tulkitsee "lookup"in id:ksi. Sama pätee kaikkiin uusiin sanareitteihin.
-- **Värit:** käytä vain teematokeneita (`bg-surface`, `text-ink-2`, `text-accent`, `bg-danger-soft`…),
-  ei Tailwindin omia sävyjä (`slate-500`, `red-600`). Tokenit määritellään molemmille teemoille
-  [index.css](frontend/src/index.css):ssä. Punainen ja keltainen on varattu riittävyydelle, loppuneille
-  tuotteille, virheille ja huomautuksille; kategoria ja palautuvuus ovat hiljaista tekstiä.
 - **Oikeudet:** flat — kaikki kirjautuneet voivat kirjata ja perua (void). Vain admin:
   käyttäjähallinta (`/api/users`). Audit-loki (`user_id` joka rivillä) antaa jäljitettävyyden.
 - **Raporttien aikavyöhyke:** päiväryhmittely `Europe/Helsinki`

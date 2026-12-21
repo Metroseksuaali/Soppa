@@ -1,22 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Plus, Upload, Download, Utensils, ClipboardList } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, lookupBarcode, Item, Location, MovementType } from '../api';
-import { Spinner, ErrorMsg } from '../components/ui';
+import { Spinner, ErrorMsg, movementStyle } from '../components/ui';
 import { ItemThumb } from '../components/ItemPhoto';
-import { ScanButton } from '../components/BarcodeScanner';
+import { ScanButton, SCAN_IN_FIELD } from '../components/BarcodeScanner';
 import { fmtQty, fmtNum, parseNum } from '../lib/format';
-import { X } from 'lucide-react';
 import { t } from '../i18n';
 
 type Action = 'lisays' | 'vienti' | 'palautus' | 'kulutus' | 'inventointi';
 
-const ACTIONS: { key: Action; label: string; needsLoc: boolean; returnableOnly: boolean }[] = [
-  { key: 'lisays', label: t.home.actions.lisays, needsLoc: false, returnableOnly: false },
-  { key: 'vienti', label: t.home.actions.vienti, needsLoc: true, returnableOnly: true },
-  { key: 'palautus', label: t.home.actions.palautus, needsLoc: true, returnableOnly: true },
-  { key: 'kulutus', label: t.home.actions.kulutus, needsLoc: false, returnableOnly: false },
-  { key: 'inventointi', label: t.home.actions.inventointi, needsLoc: false, returnableOnly: false },
+// Ikoni on osa kirjaustyypin tunnistetta värin rinnalla: nuolen suunta kertoo
+// mihin tavara liikkuu, mikä erottaa Vien ja Palautuksen toisistaan nopeammin
+// kuin pelkkä teksti.
+const ACTIONS: {
+  key: Action;
+  label: string;
+  icon: typeof Plus;
+  needsLoc: boolean;
+  returnableOnly: boolean;
+}[] = [
+  { key: 'lisays', label: t.log.actions.lisays, icon: Plus, needsLoc: false, returnableOnly: false },
+  { key: 'vienti', label: t.log.actions.vienti, icon: Upload, needsLoc: true, returnableOnly: true },
+  { key: 'palautus', label: t.log.actions.palautus, icon: Download, needsLoc: true, returnableOnly: true },
+  { key: 'kulutus', label: t.log.actions.kulutus, icon: Utensils, needsLoc: false, returnableOnly: false },
+  { key: 'inventointi', label: t.log.actions.inventointi, icon: ClipboardList, needsLoc: false, returnableOnly: false },
 ];
 
 const LAST_LOC_KEY = 'catering_last_location';
@@ -61,15 +70,12 @@ export function LogPage() {
     if (saved) setLocationId(parseInt(saved, 10));
   }, []);
 
-  // Jos valittu toiminto ei sovi tuotteelle (kuluva + vienti), vaihda lisäykseen.
-  useEffect(() => {
-    if (selectedItem && !selectedItem.returnable) {
-      const cfg = ACTIONS.find((a) => a.key === action);
-      if (cfg?.returnableOnly) setAction('lisays');
-    }
-  }, [selectedItem, action]);
-
   const actionCfg = ACTIONS.find((a) => a.key === action)!;
+
+  // Kuluvaa tuotetta ei voi viedä eikä palauttaa. Ennen tämä yhdistelmä vaihtoi
+  // toiminnon lisäykseksi vaiti — nyt se estää tallennuksen ja kerrotaan syy,
+  // ettei käyttäjä kirjaa muuta kuin luuli kirjaavansa.
+  const actionBlocked = !!selectedItem && actionCfg.returnableOnly && !selectedItem.returnable;
   const sijainnit = (locations ?? []).filter((l) => l.kind === 'sijainti');
 
   const mutation = useMutation({
@@ -143,6 +149,7 @@ export function LogPage() {
 
   const canSubmit =
     !!itemId &&
+    !actionBlocked &&
     (action === 'inventointi' ? counted !== '' : quantity !== '' && parseNum(quantity) > 0) &&
     (!actionCfg.needsLoc || !!locationId);
 
@@ -150,33 +157,78 @@ export function LogPage() {
 
   return (
     <div className="space-y-4 md:max-w-xl">
-      <h1 className="text-2xl font-semibold">{t.log.title}</h1>
+      {/* Otsikko kertoo valitun toiminnon sen omalla värillä: etusivulla
+          napautettu laatta ja tämä näkymä näyttävät samalta, eikä valinta
+          katoa näkyvistä matkalla. */}
+      <div>
+        <div className="section-title">{t.log.title}</div>
+        <h1 className={`text-xl font-bold leading-tight ${movementStyle[action].ink}`}>
+          {actionCfg.label}
+        </h1>
+      </div>
 
       {done && (
-        <div className="rounded-control bg-ok-soft text-ok px-4 py-3 text-sm flex justify-between items-center">
+        <div className="rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-3 py-2 text-sm flex justify-between items-center">
           <span>{done}</span>
-          <button onClick={() => setDone(null)} aria-label={t.photo.close} className="-mr-2 p-1">
-            <X className="w-4 h-4" />
+          <button onClick={() => setDone(null)} className="font-bold">
+            ×
           </button>
         </div>
       )}
 
-      {/* 1. Tuote */}
+      {/* 1. Toiminto — näkyy aina, myös ennen tuotteen valintaa. Etusivun laatta
+          vain esivalitsee tämän; aiemmin valinta paljastui vasta tuotteen
+          jälkeen, mikä sai laatat näyttämään tehottomilta. */}
       <div className="card p-4">
-        <label className="label">{t.log.step1Item}</label>
+        <label className="label">{t.log.step1Action}</label>
+        <div className="grid grid-cols-3 gap-2">
+          {ACTIONS.map((a) => {
+            const st = movementStyle[a.key];
+            const Icon = a.icon;
+            const disabled = !!selectedItem && a.returnableOnly && !selectedItem.returnable;
+            return (
+              <button
+                key={a.key}
+                onClick={() => setAction(a.key)}
+                disabled={disabled}
+                title={disabled ? t.log.returnableOnlyShort : undefined}
+                className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 min-h-touch rounded-lg text-sm font-semibold border-2 transition-colors ${
+                  action === a.key
+                    ? `${st.bg} ${st.ink} border-current`
+                    : disabled
+                      ? 'bg-surface text-fg-subtle border-line opacity-50 cursor-not-allowed'
+                      : 'bg-surface text-fg-muted border-line hover:text-fg'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                {a.label}
+              </button>
+            );
+          })}
+        </div>
+        {actionBlocked && selectedItem && (
+          <div className="mt-2 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">
+            {t.log.returnableOnlyBlocked(t.movementTypes[action], selectedItem.name)}
+          </div>
+        )}
+      </div>
+
+      {/* 2. Tuote */}
+      <div className="card p-4">
+        <label className="label">{t.log.step2Item}</label>
         {selectedItem ? (
           <div className="flex items-center gap-3">
             <ItemThumb item={selectedItem} />
             <div className="flex-1 min-w-0">
-              <div className="font-medium">{selectedItem.name}</div>
-              <div className="text-sm text-ink-2">
+              <div className="font-semibold">{selectedItem.name}</div>
+              <div className="text-sm text-fg-muted nums">
                 {t.log.balance(fmtQty(selectedItem.stock, selectedItem.unit, selectedItem.pack_size, selectedItem.pack_unit))}
                 {' · '}
                 {selectedItem.returnable ? t.common.returnable : t.common.consumable}
               </div>
             </div>
             <button
-              className="text-accent text-sm font-medium"
+              className="text-brand-ink text-sm font-medium"
               onClick={() => {
                 setItemId(null);
                 setScanMsg(null);
@@ -187,18 +239,22 @@ export function LogPage() {
           </div>
         ) : (
           <div>
-            <div className="flex gap-2 mb-2">
+            {/* Kerro miksi lista on lyhyempi kuin inventaariossa. */}
+            {actionCfg.returnableOnly && (
+              <div className="text-xs text-fg-subtle mb-2">{t.log.onlyReturnableShown}</div>
+            )}
+            <div className="relative mb-2">
               <input
-                className="input"
+                className="input pr-11"
                 placeholder={t.inventory.search}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              <ScanButton onDetect={onScan} />
+              <ScanButton onDetect={onScan} className={SCAN_IN_FIELD} />
             </div>
 
             {scanMsg && (
-              <div className="rounded-control bg-warn-soft text-warn px-3 py-2 text-sm mb-2">
+              <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm mb-2">
                 {scanMsg.text}
                 {scanMsg.hint && <span className="block text-xs mt-1">{scanMsg.hint}</span>}
               </div>
@@ -215,11 +271,11 @@ export function LogPage() {
                 >
                   <ItemThumb item={i} size="sm" />
                   <span className="font-medium flex-1 min-w-0 truncate">{i.name}</span>
-                  <span className="text-sm text-ink-2">{fmtNum(i.stock)} {i.unit}</span>
+                  <span className="text-sm text-fg-muted nums">{fmtNum(i.stock)} {i.unit}</span>
                 </button>
               ))}
               {filteredItems.length === 0 && (
-                <div className="text-ink-3 text-sm py-3">
+                <div className="text-fg-subtle text-sm py-3">
                   {actionCfg.returnableOnly && search === '' ? t.log.noReturnable : t.log.noMatches}
                 </div>
               )}
@@ -228,34 +284,13 @@ export function LogPage() {
         )}
       </div>
 
-      {selectedItem && (
-        <>
-          {/* 2. Toiminto */}
-          <div className="card p-4">
-            <label className="label">{t.log.step2Action}</label>
-            <div className="grid grid-cols-3 gap-2">
-              {ACTIONS.filter((a) => !a.returnableOnly || selectedItem.returnable).map((a) => (
-                <button
-                  key={a.key}
-                  onClick={() => setAction(a.key)}
-                  className={`py-2.5 rounded-control text-sm font-medium border ${
-                    action === a.key
-                      ? 'bg-brand text-white border-brand'
-                      : 'bg-surface text-ink-2 border-line-strong'
-                  }`}
-                >
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 3. Määrä / laskettu */}
-          <div className="card p-4 space-y-3">
+      {/* 3. Määrä / laskettu — vaatii tuotteen (yksikkö ja nykysaldo). */}
+      {selectedItem && !actionBlocked && (
+        <div className="card p-4 space-y-3">
             {action === 'inventointi' ? (
               <div>
                 <label className="label">{t.log.step3Counted(selectedItem.unit)}</label>
-                <div className="text-xs text-ink-3 mb-1">
+                <div className="text-xs text-fg-subtle mb-1 nums">
                   {t.log.currentBalance(`${fmtNum(selectedItem.stock)} ${selectedItem.unit}`)}
                 </div>
                 <input
@@ -314,7 +349,7 @@ export function LogPage() {
                 />
                 <span>
                   <span className="font-medium">{t.log.sponsored}</span>
-                  <span className="block text-xs text-ink-3">{t.log.sponsoredHint}</span>
+                  <span className="block text-xs text-fg-subtle">{t.log.sponsoredHint}</span>
                 </span>
               </label>
             )}
@@ -329,8 +364,7 @@ export function LogPage() {
             <button className="btn-primary w-full" disabled={!canSubmit || mutation.isPending} onClick={() => mutation.mutate()}>
               {mutation.isPending ? t.common.saving : t.log.confirm(t.movementTypes[action])}
             </button>
-          </div>
-        </>
+        </div>
       )}
     </div>
   );

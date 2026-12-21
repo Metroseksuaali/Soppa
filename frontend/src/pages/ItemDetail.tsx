@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, Barcode, ItemDetail, ItemGroup } from '../api';
-import { Spinner, ErrorMsg, Modal } from '../components/ui';
+import { Spinner, ErrorMsg, Modal, CategoryChip } from '../components/ui';
 import { ItemPhoto } from '../components/ItemPhoto';
 import { ScanButton } from '../components/BarcodeScanner';
 import { ArrowLeft, Trash2 } from 'lucide-react';
@@ -14,9 +14,25 @@ export function ItemDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [showEdit, setShowEdit] = useState(false);
-  // Listaus antoi mukaan kategoriavälilehden ja haun — palataan siihen näkymään, ei alkuun.
+  const location = useLocation();
+  // Tuotesivulle tullaan kolmesta paikasta: inventaariolistauksesta, etusivun
+  // loppu-listasta ja tuoteryhmän jäsenlistasta. Siksi paluu nojaa selaimen
+  // historiaan — se tietää oikean paluukohteen myös uusista tulokohdista, ja
+  // palauttaa listauksen tarkan tilan (välilehti + haku) ilman erillistä
+  // kirjanpitoa. Varasuunta on inventaario: listauksesta tultaessa osoitteessa
+  // ovat suodattimet mukana, ja key === 'default' tarkoittaa ettei tässä
+  // istunnossa ole mihin palata (suora linkki tai sivun uudelleenlataus).
   const [listParams] = useSearchParams();
   const backTo = `/inventaario${listParams.toString() ? `?${listParams}` : ''}`;
+  const canGoBack = location.key !== 'default';
+
+  // Modifier-klikit (uusi välilehti) jätetään selaimelle — siksi vain paljas
+  // vasen klikkaus kaapataan historiapaluuksi.
+  function onBackClick(e: React.MouseEvent) {
+    if (!canGoBack || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(-1);
+  }
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['item', id],
@@ -47,7 +63,11 @@ export function ItemDetailPage() {
 
   return (
     <div className="space-y-4 md:max-w-2xl">
-      <Link to={backTo} className="inline-flex items-center gap-1 text-accent text-sm font-medium">
+      <Link
+        to={backTo}
+        onClick={onBackClick}
+        className="inline-flex items-center gap-1 text-brand-ink text-sm font-medium"
+      >
         <ArrowLeft className="w-4 h-4" />
         {t.common.back}
       </Link>
@@ -55,10 +75,17 @@ export function ItemDetailPage() {
       <div className="card p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-semibold">{data.name}</h1>
-            <div className="flex items-center gap-2 mt-1 flex-wrap text-sm text-ink-2">
-              {t.categoriesShort[data.category]} · {data.returnable ? t.common.returnable : t.common.consumable}
-              {data.archived && <span className="chip bg-raised text-ink-2">{t.item.archived}</span>}
+            <h1 className="text-xl font-bold">{data.name}</h1>
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <CategoryChip category={data.category} />
+              {data.returnable ? (
+                <span className="chip bg-accent-soft text-accent-ink">{t.common.returnable}</span>
+              ) : (
+                <span className="chip bg-surface-2 text-fg-muted">{t.common.consumable}</span>
+              )}
+              {data.archived && (
+                <span className="chip bg-red-500/10 text-red-700 dark:text-red-300">{t.item.archived}</span>
+              )}
             </div>
           </div>
           <button className="btn-secondary py-2 px-3 text-sm" onClick={() => setShowEdit(true)}>
@@ -66,14 +93,18 @@ export function ItemDetailPage() {
           </button>
         </div>
 
-        <div className="mt-4 rounded-control bg-raised p-4 text-center">
-          <div className="text-sm text-ink-2">{t.common.stock}</div>
-          <div className={`text-3xl font-semibold ${data.stock <= 0 ? 'text-danger' : 'text-ink'}`}>
+        <div className="mt-4 rounded-xl bg-surface-2 p-4 text-center">
+          <div className="text-sm text-fg-muted">{t.common.stock}</div>
+          <div
+            className={`text-3xl font-bold nums ${
+              data.stock <= 0 ? 'text-red-600 dark:text-red-400' : 'text-fg'
+            }`}
+          >
             {fmtQty(data.stock, data.unit, data.pack_size, data.pack_unit)}
           </div>
         </div>
 
-        {data.note && <p className="mt-3 text-sm text-ink-2">{data.note}</p>}
+        {data.note && <p className="mt-3 text-sm text-fg-muted">{data.note}</p>}
 
         <div className="mt-4 flex gap-2">
           <Link to={`/kirjaa?item=${data.id}`} className="btn-primary flex-1 py-2 text-sm">
@@ -107,7 +138,7 @@ export function ItemDetailPage() {
             {data.locations.map((l) => (
               <li key={l.location_id} className="flex justify-between py-2 text-sm">
                 <span>{l.location_name}</span>
-                <span className="font-medium">{fmtQty(l.qty, data.unit, data.pack_size, data.pack_unit)}</span>
+                <span className="font-semibold nums">{fmtQty(l.qty, data.unit, data.pack_size, data.pack_unit)}</span>
               </li>
             ))}
           </ul>
@@ -116,7 +147,7 @@ export function ItemDetailPage() {
 
       <div className="card p-4">
         <h2 className="font-semibold mb-2">{t.item.history}</h2>
-        {data.history.length === 0 && <div className="text-ink-3 text-sm">{t.item.noHistory}</div>}
+        {data.history.length === 0 && <div className="text-fg-subtle text-sm">{t.item.noHistory}</div>}
         <ul className="divide-y divide-line">
           {data.history.map((m) => (
             <li key={m.id} className={`py-2.5 ${m.voided ? 'opacity-50' : ''}`}>
@@ -124,29 +155,31 @@ export function ItemDetailPage() {
                 <div className="min-w-0">
                   <div className="font-medium text-sm">
                     {t.movementTypes[m.type]}
-                    {m.location_name && <span className="text-ink-3"> · {m.location_name}</span>}
+                    {m.location_name && <span className="text-fg-subtle"> · {m.location_name}</span>}
                     {m.sponsored && (
-                      <span className="chip bg-raised text-ink-2 ml-2">{t.forecast.sponsoredTag}</span>
+                      <span className="chip bg-violet-500/10 text-violet-700 dark:text-violet-300 ml-2">
+                        {t.forecast.sponsoredTag}
+                      </span>
                     )}
-                    {m.voided && <span className="text-ink-2 ml-1">{t.item.voided}</span>}
+                    {m.voided && <span className="text-red-500 dark:text-red-400 ml-1">{t.item.voided}</span>}
                   </div>
-                  <div className="text-xs text-ink-3">
+                  <div className="text-xs text-fg-subtle nums">
                     {fmtDateTime(m.created_at)} · {m.user_name}
                     {m.event_name && ` · ${m.event_name}`}
                   </div>
                   {m.type === 'inventointi' && m.counted != null && (
-                    <div className="text-xs text-ink-2">{t.item.counted(`${fmtNum(m.counted)} ${m.unit}`)}</div>
+                    <div className="text-xs text-fg-muted nums">{t.item.counted(`${fmtNum(m.counted)} ${m.unit}`)}</div>
                   )}
-                  {m.note && <div className="text-xs text-ink-2">{m.note}</div>}
+                  {m.note && <div className="text-xs text-fg-muted italic">{m.note}</div>}
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-medium text-sm">
+                  <div className="font-semibold text-sm nums">
                     {typeSign(m.type)}
                     {fmtNum(Math.abs(m.quantity))} {m.unit}
                   </div>
                   {!m.voided && (
                     <button
-                      className="text-xs text-ink-2 underline mt-1"
+                      className="text-xs text-red-500 dark:text-red-400 mt-1"
                       onClick={() => {
                         if (confirm(t.item.voidConfirm)) voidMut.mutate(m.id);
                       }}
@@ -207,14 +240,14 @@ function BarcodeCard({ itemId, barcodes }: { itemId: number; barcodes: Barcode[]
       </div>
 
       {barcodes.length === 0 ? (
-        <div className="text-sm text-ink-3">{t.barcode.none}</div>
+        <div className="text-sm text-fg-subtle">{t.barcode.none}</div>
       ) : (
         <ul className="divide-y divide-line">
           {barcodes.map((b) => (
             <li key={b.code} className="flex items-center justify-between py-2">
-              <span className="font-mono text-sm">{b.code}</span>
+              <span className="font-mono text-sm nums">{b.code}</span>
               <button
-                className="text-ink-3 p-1"
+                className="inline-flex items-center justify-center h-touch w-touch rounded-lg text-fg-subtle hover:bg-surface-2 transition-colors"
                 aria-label={t.barcode.remove}
                 title={t.barcode.remove}
                 disabled={remove.isPending}
@@ -229,8 +262,8 @@ function BarcodeCard({ itemId, barcodes }: { itemId: number; barcodes: Barcode[]
         </ul>
       )}
 
-      <p className="text-xs text-ink-3 mt-2">{t.barcode.hint}</p>
-      {msg && <div className="mt-2 text-sm text-ok">{msg}</div>}
+      <p className="text-xs text-fg-subtle mt-2">{t.barcode.hint}</p>
+      {msg && <div className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">{msg}</div>}
       {add.error && <div className="mt-2"><ErrorMsg error={add.error} /></div>}
       {remove.error && <div className="mt-2"><ErrorMsg error={remove.error} /></div>}
     </div>
@@ -331,7 +364,7 @@ function EditItemModal({ open, onClose, item }: { open: boolean; onClose: () => 
             ))}
           </select>
           {groupMismatch && (
-            <p className="text-xs text-warn mt-1">
+            <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
               {t.itemForm.groupIncompatible(chosenGroup!.base_unit)}
             </p>
           )}

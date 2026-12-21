@@ -78,7 +78,7 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">{t.reports.title}</h1>
+      <h1 className="text-xl font-bold">{t.reports.title}</h1>
 
       <div className="card p-4">
         <label className="label">{t.reports.event}</label>
@@ -97,7 +97,7 @@ export function ReportsPage() {
         </select>
       </div>
 
-      {eventId === null && <div className="text-ink-3 text-center py-8">{t.reports.choosePrompt}</div>}
+      {eventId === null && <div className="text-fg-subtle text-center py-8">{t.reports.choosePrompt}</div>}
       {isLoading && <Spinner />}
       {error && <ErrorMsg error={error} />}
 
@@ -112,8 +112,8 @@ export function ReportsPage() {
           </div>
 
           <div className="card p-4">
-            <h3 className="font-semibold mb-3 text-sm text-ink-2">{t.reports.perItem}</h3>
-            {report.items.length === 0 && <div className="text-ink-3 text-sm">{t.reports.noMovements}</div>}
+            <h3 className="font-semibold mb-3 text-sm text-fg-muted">{t.reports.perItem}</h3>
+            {report.items.length === 0 && <div className="text-fg-subtle text-sm">{t.reports.noMovements}</div>}
             {report.items.length > 0 && <ItemTable items={report.items} />}
             <div className="space-y-3 md:hidden">
               {report.items.map((it) => (
@@ -138,16 +138,16 @@ export function ReportsPage() {
 
           {report.by_day && report.by_day.length > 0 && (
             <div className="card p-4">
-              <h3 className="font-semibold mb-3 text-sm text-ink-2">{t.reports.perDay}</h3>
+              <h3 className="font-semibold mb-3 text-sm text-fg-muted">{t.reports.perDay}</h3>
               <div className="space-y-4">
                 {groupByDay(report.by_day).map(([pvm, rows]) => (
                   <div key={pvm}>
-                    <div className="text-sm font-medium text-ink mb-1">{fmtDate(pvm)}</div>
+                    <div className="text-sm font-semibold text-fg mb-1 nums">{fmtDate(pvm)}</div>
                     <ul className="divide-y divide-line">
                       {rows.map((d) => (
                         <li key={d.item_id} className="flex justify-between py-1.5 text-sm">
                           <span>{d.name}</span>
-                          <span className="font-medium">
+                          <span className="font-medium nums">
                             {fmtQty(d.maara_unit, d.unit, d.pack_size, d.pack_unit)}
                           </span>
                         </li>
@@ -171,7 +171,7 @@ function ItemTable({ items }: { items: EventReport['items'] }) {
   return (
     <table className="hidden md:table w-full text-sm">
       <thead>
-        <tr className="text-ink-2 border-b border-line-strong">
+        <tr className="text-fg-muted border-b border-line-strong">
           <th className="py-2 text-left font-medium">{t.reports.item}</th>
           {[t.reports.added, t.reports.consumed, t.reports.outNow, t.reports.stockNow].map((h) => (
             <th key={h} className="py-2 pl-4 text-right font-medium">
@@ -189,16 +189,16 @@ function ItemTable({ items }: { items: EventReport['items'] }) {
               <td className={cell}>
                 <QtyStack qty={it.added} {...u} />
                 {it.added_sponsored > 0 && (
-                  <span className="block text-right text-xs text-ink-3">
+                  <span className="block text-right text-xs nums text-fg-muted">
                     {t.reports.sponsoredPart(`${fmtNum(it.added_sponsored)} ${it.unit}`)}
                   </span>
                 )}
               </td>
               <td className={cell}>
-                <QtyStack qty={it.consumed} {...u} className={it.consumed === 0 ? 'text-ink-3' : ''} />
+                <QtyStack qty={it.consumed} {...u} className={it.consumed === 0 ? 'text-fg-muted' : ''} />
               </td>
               <td className={cell}>
-                <QtyStack qty={it.out_now} {...u} className={it.out_now === 0 ? 'text-ink-3' : ''} />
+                <QtyStack qty={it.out_now} {...u} className={it.out_now === 0 ? 'text-fg-muted' : ''} />
               </td>
               <td className={cell}>
                 <QtyStack qty={it.stock_now} {...u} className="font-medium" />
@@ -214,8 +214,8 @@ function ItemTable({ items }: { items: EventReport['items'] }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <span className="text-ink-3">{label}: </span>
-      <span className="font-medium text-ink">{value}</span>
+      <span className="text-fg-subtle">{label}: </span>
+      <span className="font-medium text-fg nums">{value}</span>
     </div>
   );
 }

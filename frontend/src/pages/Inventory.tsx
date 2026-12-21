@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, lookupBarcode, Item, Category, ItemGroup } from '../api';
-import { Plus } from 'lucide-react';
-import { Spinner, ErrorMsg, Modal, QtyStack } from '../components/ui';
+import { Spinner, ErrorMsg, Modal, CategoryChip, QtyStack } from '../components/ui';
 import { ItemThumb } from '../components/ItemPhoto';
-import { ScanButton } from '../components/BarcodeScanner';
+import { ScanButton, SCAN_IN_FIELD } from '../components/BarcodeScanner';
 import { parseNum } from '../lib/format';
 import { t } from '../i18n';
 
@@ -58,38 +57,41 @@ export function InventoryPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{t.inventory.title}</h1>
-        <button className="btn-primary py-2 px-3 text-sm" onClick={() => setShowCreate(true)}>
-          <Plus className="w-4 h-4" />
+      <h1 className="text-xl font-bold">{t.inventory.title}</h1>
+
+      {/* Skannaus on hakemisen vaihtoehto, joten se istuu hakukentän sisällä;
+          uuden tuotteen luonti on eri asia ja siksi oma nappi vieressä. */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <input
+            className="input pr-11"
+            placeholder={t.inventory.search}
+            value={q}
+            onChange={(e) => setParam('q', e.target.value)}
+          />
+          <ScanButton onDetect={onScan} className={SCAN_IN_FIELD} />
+        </div>
+        <button className="btn-primary shrink-0" onClick={() => setShowCreate(true)}>
           {t.inventory.newItem}
         </button>
       </div>
 
-      <div className="flex gap-2">
-        <input
-          className="input"
-          placeholder={t.inventory.search}
-          value={q}
-          onChange={(e) => setParam('q', e.target.value)}
-        />
-        <ScanButton onDetect={onScan} />
-      </div>
-
       {scanMsg && (
-        <div className="rounded-control bg-warn-soft text-warn px-4 py-3 text-sm">
+        <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">
           {scanMsg.text}
           {scanMsg.hint && <span className="block text-xs mt-1">{scanMsg.hint}</span>}
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-1 bg-track rounded-control p-1">
+      <div className="grid grid-cols-3 gap-1 bg-surface-2 rounded-xl p-1">
         {TABS.map((cat) => (
           <button
             key={cat}
             onClick={() => setParam('cat', cat)}
-            className={`py-2 rounded-lg text-sm font-medium ${
-              tab === cat ? 'bg-surface text-accent' : 'text-ink-2'
+            className={`py-2 min-h-touch rounded-lg text-sm font-semibold transition-colors ${
+              // Täytetty pilleri, ei sävypinta: sävy hukkuu yhtä lailla sävytettyyn
+              // kiskoon, eikä valittu välilehti erottunut riittävästi.
+              tab === cat ? 'bg-brand text-brand-fg' : 'text-fg-muted hover:text-fg'
             }`}
           >
             {t.categories[cat]}
@@ -101,18 +103,23 @@ export function InventoryPage() {
       {error && <ErrorMsg error={error} />}
 
       {data && data.length === 0 && (
-        <div className="text-center text-ink-3 py-10">{t.inventory.empty}</div>
+        <div className="text-center text-fg-subtle py-10">{t.inventory.empty}</div>
       )}
 
       <ul className="grid gap-2 sm:grid-cols-2">
         {data?.map((item) => (
           <li key={item.id}>
-            <Link to={itemLink(item.id)} className="card p-3 pr-4 flex items-center gap-3 hover:bg-raised transition-colors">
+            <Link to={itemLink(item.id)} className="card p-4 flex items-center gap-3">
               <ItemThumb item={item} />
               <div className="min-w-0 flex-1">
-                <div className="font-medium truncate">{item.name}</div>
-                <div className="text-xs text-ink-3 mt-0.5">
-                  {item.returnable ? t.common.returnable : t.common.consumable}
+                <div className="font-semibold truncate">{item.name}</div>
+                <div className="flex items-center gap-2 mt-1">
+                  <CategoryChip category={item.category} />
+                  {item.returnable ? (
+                    <span className="chip bg-accent-soft text-accent-ink">{t.common.returnable}</span>
+                  ) : (
+                    <span className="chip bg-surface-2 text-fg-muted">{t.common.consumable}</span>
+                  )}
                 </div>
               </div>
               <QtyStack
@@ -120,7 +127,7 @@ export function InventoryPage() {
                 unit={item.unit}
                 packSize={item.pack_size}
                 packUnit={item.pack_unit}
-                className={`font-semibold ${item.stock <= 0 ? 'text-danger' : ''}`}
+                className={`font-bold ${item.stock <= 0 ? 'text-red-600 dark:text-red-400' : 'text-fg'}`}
               />
             </Link>
           </li>
@@ -258,9 +265,9 @@ function CreateItemModal({
               </option>
             ))}
           </select>
-          <p className="text-xs text-ink-3 mt-1">{t.itemForm.groupHint}</p>
+          <p className="text-xs text-fg-subtle mt-1">{t.itemForm.groupHint}</p>
           {groupMismatch && (
-            <p className="text-xs text-warn mt-1">
+            <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
               {t.itemForm.groupIncompatible(chosenGroup!.base_unit)}
             </p>
           )}
