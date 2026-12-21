@@ -438,6 +438,201 @@ export async function totalsReport(filters: {
   return { items: totals.rows, by_event: byEvent.rows };
 }
 
+// --- Riittävyys ---
+//
+// Kysymys: riittääkö tuote tapahtuman loppuun asti? Menekki lasketaan tämän
+// tapahtuman omista päivistä — keskiarvon lisäksi otetaan talteen havaittu
+// vaihteluväli, ja *vaihteluväli itse määrittää verdiktin*. Näin mitään
+// kynnysarvoa ei tarvitse kovakoodata: mitä tasaisempi menekki on ollut, sitä
+// kapeampi "tiukalla"-vyöhyke.
+//
+// Nimittäjänä ovat vain ne päivät, joilla on kulutuskirjaus — lokista ei voi
+// erottaa "ei kulutettu" ja "ei kirjattu" toisistaan. Sama tulkinta on jo
+// event_metrics.days_effective-näkymässä. Valinta on konservatiivinen: nopeus
+// jää korkeammaksi ja varoitus tulee ennemmin liian aikaisin kuin myöhään.
+
+export type RunwayVerdict = 'riittaa' | 'tiukalla' | 'ei_riita' | 'ei_verdiktia';
+
+export interface RunwayItem {
+  item_id: number;
+  name: string;
+  category: string;
+  unit: string;
+  pack_size: number | null;
+  pack_unit: string | null;
+  stock_now: number;
+  consumed_total: number;
+  /** Päivät joilla on kulutuskirjaus — arvion pohjan laajuus. */
+  n_days: number;
+  rate_avg: number;
+  rate_min: number;
+  rate_max: number;
+  /** Riittoisuus päivinä keskimenekillä. */
+  runway_avg: number | null;
+  /** Lyhin riittoisuus (suurin havaittu päivämenekki). */
+  runway_min: number | null;
+  /** Pisin riittoisuus (pienin havaittu päivämenekki); null = menekki 0 jonain päivänä. */
+  runway_max: number | null;
+  verdict: RunwayVerdict;
+  /** Puuttuva määrä keskimenekillä laskettuna, null jos ei puutu. */
+  to_buy: number | null;
+  /** Puuttuva määrä jos jokainen jäljellä oleva päivä olisi kovin havaittu päivä. */
+  to_buy_worst: number | null;
+}
+
+export interface RunwayReport {
+  event: {
+    id: number;
+    name: string;
+    active: boolean;
+    starts_at: Date | string | null;
+    /** Käsin asetettu kesto (events.days). Ilman tätä jäljellä olevia päiviä ei tiedetä. */
+    days_manual: number | null;
+    elapsed_days: number | null;
+    remaining_days: number | null;
+  };
+  items: RunwayItem[];
+}
+
+const VERDICT_ORDER: Record<RunwayVerdict, number> = {
+  ei_riita: 0,
+  tiukalla: 1,
+  riittaa: 2,
+  ei_verdiktia: 3,
+};
+
+export async function runwayReport(eventId: number): Promise<RunwayReport | null> {
+  // Kuluneet päivät lasketaan SQL:ssä, jotta vuorokauden raja osuu Helsingin aikaan.
+  // days_effective ei kelpaa jäljellä olevien päivien lähteeksi: käynnissä olevalla
+  // tapahtumalla se putoaa kulutuspäivien lukumäärään, jolloin jäljellä olisi aina 0.
+  const evRes = await query(
+    `SELECT e.id, e.name, e.active, e.starts_at, em.days_manual,
+            CASE WHEN e.starts_at IS NULL THEN NULL
+                 ELSE date(now() AT TIME ZONE $2) - date(e.starts_at AT TIME ZONE $2) + 1
+            END::int AS elapsed_days
+     FROM events e
+     JOIN event_metrics em ON em.event_id = e.id
+     WHERE e.id = $1`,
+    [eventId, TZ]
+  );
+  if (evRes.rows.length === 0) return null;
+  const ev = evRes.rows[0];
+
+  const daysManual: number | null = ev.days_manual === null ? null : Number(ev.days_manual);
+  const elapsed: number | null = ev.elapsed_days === null ? null : Number(ev.elapsed_days);
+  // Kuluva päivä on jo mukana varastosaldossa, joten jäljellä = kesto − kuluneet.
+  const remaining =
+    daysManual !== null && elapsed !== null ? Math.max(daysManual - elapsed, 0) : null;
+
+  const { rows } = await query(
+    `WITH daily AS (
+       SELECT m.item_id, date(m.created_at AT TIME ZONE $2) AS pvm, SUM(m.quantity) AS qty
+       FROM movements m
+       WHERE m.type = 'kulutus' AND m.voided = FALSE AND m.event_id = $1
+       GROUP BY m.item_id, pvm
+     )
+     SELECT d.item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit,
+            COUNT(*)::int AS n_days,
+            SUM(d.qty) AS consumed_total,
+            MIN(d.qty) AS rate_min,
+            MAX(d.qty) AS rate_max,
+            COALESCE(vs.qty, 0) AS stock_now
+     FROM daily d
+     JOIN items i ON i.id = d.item_id
+     LEFT JOIN varasto_stock vs ON vs.item_id = d.item_id
+     GROUP BY d.item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit, vs.qty
+     ORDER BY i.name`,
+    [eventId, TZ]
+  );
+
+  const items: RunwayItem[] = [];
+  for (const r of rows) {
+    const nDays = Number(r.n_days);
+    const consumed = Number(r.consumed_total);
+    // Ilman menekkiä ei ole nopeutta eikä arviota — rivi jätetään kokonaan pois.
+    if (nDays <= 0 || consumed <= 0) continue;
+
+    const stock = Number(r.stock_now);
+    const rateAvg = consumed / nDays;
+    const rateMin = Math.max(Number(r.rate_min), 0);
+    const rateMax = Math.max(Number(r.rate_max), 0);
+
+    items.push({
+      item_id: r.item_id,
+      name: r.name,
+      category: r.category,
+      unit: r.unit,
+      pack_size: r.pack_size === null ? null : Number(r.pack_size),
+      pack_unit: r.pack_unit,
+      stock_now: stock,
+      consumed_total: consumed,
+      n_days: nDays,
+      rate_avg: rateAvg,
+      rate_min: rateMin,
+      rate_max: rateMax,
+      runway_avg: runway(stock, rateAvg),
+      runway_min: runway(stock, rateMax),
+      runway_max: runway(stock, rateMin),
+      verdict: verdictFor(stock, rateAvg, rateMin, rateMax, remaining),
+      to_buy: shortfall(stock, rateAvg, remaining),
+      to_buy_worst: shortfall(stock, rateMax, remaining),
+    });
+  }
+
+  // Riskijärjestys: pahin ensin, sisäisesti lyhimmän riittoisuuden mukaan.
+  items.sort((a, b) => {
+    const d = VERDICT_ORDER[a.verdict] - VERDICT_ORDER[b.verdict];
+    if (d !== 0) return d;
+    const ra = a.runway_avg ?? Infinity;
+    const rb = b.runway_avg ?? Infinity;
+    if (ra !== rb) return ra - rb;
+    return a.name.localeCompare(b.name, 'fi');
+  });
+
+  return {
+    event: {
+      id: ev.id,
+      name: ev.name,
+      active: ev.active,
+      starts_at: ev.starts_at,
+      days_manual: daysManual,
+      elapsed_days: elapsed,
+      remaining_days: remaining,
+    },
+    items,
+  };
+}
+
+/** Montako päivää saldo kestää annetulla päivämenekillä; null jos menekki on 0. */
+function runway(stock: number, rate: number): number | null {
+  if (rate <= 0) return null;
+  return Math.max(stock, 0) / rate;
+}
+
+/** Paljonko puuttuu, jos jäljellä olevat päivät kuluvat annetulla menekillä. */
+function shortfall(stock: number, rate: number, remaining: number | null): number | null {
+  if (remaining === null || remaining <= 0 || rate <= 0) return null;
+  const missing = rate * remaining - stock;
+  return missing > 0 ? missing : null;
+}
+
+// Verdikti tulee havaitusta vaihteluvälistä, ei kiinteästä rajasta:
+// riittää = kestää myös kovimman havaitun päivän toistuessa,
+// ei riitä = loppuu kesken jopa lievimmällä havaitulla päivällä,
+// tiukalla = siltä väliltä. Yhden päivän datalla min = max, jolloin verdikti on binäärinen.
+function verdictFor(
+  stock: number,
+  rateAvg: number,
+  rateMin: number,
+  rateMax: number,
+  remaining: number | null
+): RunwayVerdict {
+  if (remaining === null || remaining <= 0 || rateAvg <= 0) return 'ei_verdiktia';
+  if (stock >= rateMax * remaining) return 'riittaa';
+  if (stock < rateMin * remaining) return 'ei_riita';
+  return 'tiukalla';
+}
+
 // Kulutus per tuote per päivä (koko historia tai suodatettuna).
 export async function consumptionReport(filters: {
   event_id?: number;

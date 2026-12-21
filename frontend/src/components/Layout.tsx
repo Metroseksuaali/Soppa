@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, EventRow } from '../api';
 import { useAuth } from '../auth';
-import { Home, Package, Pencil, BarChart3, TrendingUp, Upload, Layers, MapPin, Calendar, Users, Sun, Moon, LogOut, MoreHorizontal, ChevronRight } from 'lucide-react';
+import { Home, Package, Pencil, BarChart3, TrendingUp, Gauge, Upload, Layers, MapPin, Calendar, Users, Sun, Moon, LogOut, MoreHorizontal, ChevronRight } from 'lucide-react';
 import { t } from '../i18n';
 import { PotLogo } from './PotLogo';
 
@@ -21,6 +21,7 @@ const NAV = {
   log: { to: '/kirjaa', label: t.nav.log, icon: Pencil, end: false },
   locations: { to: '/sijainnit', label: t.nav.locations, icon: MapPin, end: false },
   reports: { to: '/raportit', label: t.nav.reports, icon: BarChart3, end: false },
+  runway: { to: '/riittavyys', label: t.nav.runway, icon: Gauge, end: false },
   forecast: { to: '/ennuste', label: t.nav.forecast, icon: TrendingUp, end: false },
   events: { to: '/tapahtumat', label: t.nav.events, icon: Calendar, end: false },
   groups: { to: '/tuoteryhmat', label: t.nav.groups, icon: Layers, end: false },
@@ -40,7 +41,7 @@ const bottomNav: NavItem[] = [NAV.home, NAV.log, NAV.inventory, NAV.locations];
 // mukaan: tapahtuman aikana kirjataan useammin kuin selataan inventaariota.
 const sidebarGroups: { label?: string; items: NavItem[] }[] = [
   { items: [NAV.home, NAV.log, NAV.inventory, NAV.locations] },
-  { label: t.nav.groupMonitoring, items: [NAV.reports, NAV.forecast] },
+  { label: t.nav.groupMonitoring, items: [NAV.reports, NAV.runway, NAV.forecast] },
   { label: t.nav.groupManage, items: [NAV.events, NAV.groups, NAV.importData, NAV.users] },
 ];
 

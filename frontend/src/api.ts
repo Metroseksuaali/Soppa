@@ -335,6 +335,48 @@ export interface ForecastReport {
   groups: ForecastGroup[];
 }
 
+// --- Riittävyys ---
+
+export type RunwayVerdict = 'riittaa' | 'tiukalla' | 'ei_riita' | 'ei_verdiktia';
+
+export interface RunwayItem {
+  item_id: number;
+  name: string;
+  category: Category;
+  unit: string;
+  pack_size: number | null;
+  pack_unit: string | null;
+  stock_now: number;
+  consumed_total: number;
+  /** Päivät joilla on kulutuskirjaus — arvion pohjan laajuus. */
+  n_days: number;
+  rate_avg: number;
+  rate_min: number;
+  rate_max: number;
+  /** Riittoisuus päivinä keskimenekillä. */
+  runway_avg: number | null;
+  /** Lyhin riittoisuus (suurin havaittu päivämenekki). */
+  runway_min: number | null;
+  /** Pisin riittoisuus; null = jonain päivänä menekki oli 0 eli riittoisuus rajaton. */
+  runway_max: number | null;
+  verdict: RunwayVerdict;
+  to_buy: number | null;
+  to_buy_worst: number | null;
+}
+
+export interface RunwayReport {
+  event: {
+    id: number;
+    name: string;
+    active: boolean;
+    starts_at: string | null;
+    days_manual: number | null;
+    elapsed_days: number | null;
+    remaining_days: number | null;
+  };
+  items: RunwayItem[];
+}
+
 // --- Vapaa kulutustilasto ---
 
 export interface TotalsItem {

@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Upload, MapPin, Calendar, TrendingUp, Layers, Users, ChevronRight } from 'lucide-react';
-import { api, EventRow, StockRow } from '../api';
+import { Upload, MapPin, Calendar, TrendingUp, Gauge, Layers, Users, ChevronRight } from 'lucide-react';
+import { api, EventRow, RunwayReport, StockRow } from '../api';
 import { useAuth } from '../auth';
 import { Spinner } from '../components/ui';
-import { fmtQty } from '../lib/format';
+import { RunwayBar } from '../components/RunwayBar';
+import { fmtQty, fmtDays } from '../lib/format';
 import { t } from '../i18n';
 
 // Kirjaaminen ei ole enää etusivulla: Kirjaa-sivu (alapalkki) näyttää kaikki
@@ -14,6 +15,7 @@ import { t } from '../i18n';
 const moreLinks = [
   { to: '/sijainnit', label: t.home.locations, icon: MapPin, adminOnly: false },
   { to: '/tapahtumat', label: t.home.events, icon: Calendar, adminOnly: false },
+  { to: '/riittavyys', label: t.runway.title, icon: Gauge, adminOnly: false },
   { to: '/ennuste', label: t.home.forecast, icon: TrendingUp, adminOnly: false },
   { to: '/tuoteryhmat', label: t.home.groups, icon: Layers, adminOnly: false },
   { to: '/tuonti', label: t.home.importData, icon: Upload, adminOnly: false },
@@ -55,6 +57,8 @@ export function HomePage() {
         )}
       </div>
 
+      {activeEvent && <RunwayWarning eventId={activeEvent.id} />}
+
       {low.length > 0 && (
         <div className="card px-3 py-2.5">
           <h2 className="section-title mb-1">{t.home.outOfStock}</h2>
@@ -91,6 +95,66 @@ export function HomePage() {
             );
           })}
       </div>
+    </div>
+  );
+}
+
+// Varoitus siitä, mikä on loppumassa kesken aktiivisen tapahtuman. Renderöityy
+// vain jos oikeasti on jotain kerrottavaa — ei tyhjää laatikkoa eikä
+// "kaikki hyvin" -riviä, joka opettaisi ohittamaan kortin.
+function RunwayWarning({ eventId }: { eventId: number }) {
+  const { data } = useQuery({
+    queryKey: ['runway', eventId],
+    queryFn: () => api.get<RunwayReport>(`/reports/runway?event_id=${eventId}`),
+  });
+
+  const remaining = data?.event.remaining_days ?? null;
+  if (!data || remaining === null || remaining <= 0) return null;
+
+  const risky = data.items.filter((i) => i.verdict === 'ei_riita' || i.verdict === 'tiukalla');
+  if (risky.length === 0) return null;
+
+  return (
+    <div className="card px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h2 className="section-title">{t.home.runwayWarning}</h2>
+        <Link to={`/riittavyys?event=${eventId}`} className="text-sm text-brand-ink font-medium inline-flex items-center">
+          {t.home.runwayAll}
+          <ChevronRight className="w-4 h-4" />
+        </Link>
+      </div>
+      <ul className="space-y-3">
+        {risky.slice(0, 3).map((it, i, shown) => (
+          <li key={it.item_id}>
+            <div className="flex justify-between items-baseline gap-2 text-sm">
+              <Link to={`/inventaario/${it.item_id}`} className="font-medium text-fg">
+                {it.name}
+              </Link>
+              <span className={it.verdict === 'ei_riita' ? 'text-red-600 dark:text-red-400 font-semibold nums shrink-0' : 'text-amber-700 dark:text-amber-300 nums shrink-0'}>
+                {it.runway_avg === 0
+                  ? t.runway.runOut
+                  : it.runway_avg !== null && t.runway.lasts(t.runway.days(fmtDays(it.runway_avg)))}
+              </span>
+            </div>
+            <RunwayBar
+              runwayAvg={it.runway_avg}
+              runwayMin={it.runway_min}
+              runwayMax={it.runway_max}
+              remainingDays={remaining}
+              verdict={it.verdict}
+              showBand={it.n_days > 1}
+              ariaLabel={t.runway.barAria(
+                it.name,
+                it.runway_avg === null ? '—' : t.runway.days(fmtDays(it.runway_avg)),
+                remaining
+              )}
+              compact
+              showEndLabel={i === shown.length - 1}
+            />
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 text-xs text-fg-subtle">{t.runway.remaining(remaining)}</div>
     </div>
   );
 }

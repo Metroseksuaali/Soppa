@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, EventRow, EventReport, ConsumptionRow } from '../api';
 import { Download } from 'lucide-react';
-import { Spinner, ErrorMsg } from '../components/ui';
+import { Spinner, ErrorMsg, QtyStack } from '../components/ui';
 import { fmtQty, fmtNum, fmtDate } from '../lib/format';
 import { t } from '../i18n';
 
@@ -114,11 +114,12 @@ export function ReportsPage() {
           <div className="card p-4">
             <h3 className="font-semibold mb-3 text-sm text-fg-muted">{t.reports.perItem}</h3>
             {report.items.length === 0 && <div className="text-fg-subtle text-sm">{t.reports.noMovements}</div>}
-            <div className="space-y-3">
+            {report.items.length > 0 && <ItemTable items={report.items} />}
+            <div className="space-y-3 md:hidden">
               {report.items.map((it) => (
                 <div key={it.item_id} className="border-b border-line pb-3 last:border-0 last:pb-0">
                   <div className="font-medium">{it.name}</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-1 mt-1 text-sm">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-sm">
                     <Stat label={t.reports.added} value={fmtQty(it.added, it.unit, it.pack_size, it.pack_unit)} />
                     {it.added_sponsored > 0 && (
                       <Stat
@@ -160,6 +161,53 @@ export function ReportsPage() {
         </>
       )}
     </div>
+  );
+}
+
+// Työpöydän taulukko: luvut omissa sarakkeissaan, jotta tuotteita voi verrata allekkain.
+// Mobiilissa sarakkeet eivät mahdu, joten siellä samat luvut ovat tuotekohtaisina riveinä.
+function ItemTable({ items }: { items: EventReport['items'] }) {
+  const cell = 'py-2 pl-4 align-top';
+  return (
+    <table className="hidden md:table w-full text-sm">
+      <thead>
+        <tr className="text-fg-muted border-b border-line-strong">
+          <th className="py-2 text-left font-medium">{t.reports.item}</th>
+          {[t.reports.added, t.reports.consumed, t.reports.outNow, t.reports.stockNow].map((h) => (
+            <th key={h} className="py-2 pl-4 text-right font-medium">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-line">
+        {items.map((it) => {
+          const u = { unit: it.unit, packSize: it.pack_size, packUnit: it.pack_unit };
+          return (
+            <tr key={it.item_id}>
+              <td className="py-2 align-top font-medium">{it.name}</td>
+              <td className={cell}>
+                <QtyStack qty={it.added} {...u} />
+                {it.added_sponsored > 0 && (
+                  <span className="block text-right text-xs nums text-fg-muted">
+                    {t.reports.sponsoredPart(`${fmtNum(it.added_sponsored)} ${it.unit}`)}
+                  </span>
+                )}
+              </td>
+              <td className={cell}>
+                <QtyStack qty={it.consumed} {...u} className={it.consumed === 0 ? 'text-fg-muted' : ''} />
+              </td>
+              <td className={cell}>
+                <QtyStack qty={it.out_now} {...u} className={it.out_now === 0 ? 'text-fg-muted' : ''} />
+              </td>
+              <td className={cell}>
+                <QtyStack qty={it.stock_now} {...u} className="font-medium" />
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, lookupBarcode, Item, Category, ItemGroup } from '../api';
-import { Spinner, ErrorMsg, Modal, CategoryChip } from '../components/ui';
+import { Spinner, ErrorMsg, Modal, CategoryChip, QtyStack } from '../components/ui';
 import { ItemThumb } from '../components/ItemPhoto';
 import { ScanButton, SCAN_IN_FIELD } from '../components/BarcodeScanner';
-import { fmtQty, parseNum } from '../lib/format';
+import { parseNum } from '../lib/format';
 import { t } from '../i18n';
 
 const TABS: Category[] = ['ruoka', 'tavara', 'kaluste'];
@@ -122,9 +122,13 @@ export function InventoryPage() {
                   )}
                 </div>
               </div>
-              <div className={`text-right font-bold nums ${item.stock <= 0 ? 'text-red-600 dark:text-red-400' : 'text-fg'}`}>
-                {fmtQty(item.stock, item.unit, item.pack_size, item.pack_unit)}
-              </div>
+              <QtyStack
+                qty={item.stock}
+                unit={item.unit}
+                packSize={item.pack_size}
+                packUnit={item.pack_unit}
+                className={`font-bold ${item.stock <= 0 ? 'text-red-600 dark:text-red-400' : 'text-fg'}`}
+              />
             </Link>
           </li>
         ))}

@@ -201,6 +201,48 @@ raportteihin — se on hakemisto, ei domain-käsite.
   poisto). Tuntematon koodi kertoo ettei sitä ole liitetty mihinkään — uutta tuotetta ei
   luoda automaattisesti (kategoria ja yksikkö vaatisivat päätöksen, kuten §3.9:ssä).
 
+### 3.11 Riittävyys
+
+Kulutusennuste (§3.7) vastaa kysymykseen "paljonko ostetaan ennen tapahtumaa". Riittävyys
+vastaa toiseen kysymykseen kesken tapahtuman: **kestääkö varastosaldo loppuun asti?** Kuten
+kaikki raportit, tämä on pelkkää lokin lukua — mitään ei kirjata eikä tallenneta valmiiksi
+laskettuna.
+
+- **Menekki tämän tapahtuman omista päivistä.** Päivämenekki = `kulutus`-kirjaukset
+  ryhmiteltynä `date(created_at AT TIME ZONE 'Europe/Helsinki')` ja tapahtumaan. Aiempien
+  tapahtumien historiaa ei sekoiteta mukaan: ennuste ja riittävyys pidetään erillisinä,
+  jottei arvion pohja ole epäselvä.
+- **Vaihteluväli määrittää verdiktin — kynnysarvoja ei ole.** Keskimenekin lisäksi otetaan
+  talteen pienin ja suurin havaittu päivämenekki, ja verdikti johdetaan niistä:
+
+  | Verdikti | Ehto |
+  |----------|------|
+  | riittää | `saldo ≥ suurin_päivämenekki × jäljellä` — kestää vaikka joka päivä olisi kovin havaittu |
+  | ei riitä | `saldo < pienin_päivämenekki × jäljellä` — loppuu kesken lievimmälläkin menekillä |
+  | tiukalla | siltä väliltä |
+
+  Mitä tasaisempi menekki on ollut, sitä kapeampi "tiukalla"-vyöhyke. Kiinteää rajaa
+  ("varoita kun alle 20 %") ei saa lisätä — se olisi väärässä kohdassa heti kun tapahtuman
+  luonne muuttuu.
+- **Nimittäjänä vain päivät joilla on kulutuskirjaus.** Lokista ei voi erottaa "ei kulutettu"
+  ja "ei kirjattu" toisistaan, joten tyhjiä päiviä ei tulkita nollapäiviksi. Sama tulkinta on
+  `event_metrics.days_effective`-näkymässä (§3.7). Valinta on konservatiivinen: nopeus jää
+  korkeammaksi ja varoitus tulee ennemmin liian aikaisin kuin liian myöhään.
+- **Jäljellä olevat päivät tulevat `events.days`-kentästä**, ei `days_effective`istä:
+  jälkimmäinen putoaa käynnissä olevalla tapahtumalla kulutuspäivien lukumäärään, jolloin
+  jäljellä olisi aina 0. `jäljellä = days − kuluneet`, missä kuluneet lasketaan
+  `starts_at`ista Helsingin vuorokausirajalla. Kuluva päivä on jo mukana varastosaldossa.
+- **Ilman dataa ei riviä.** Tuote, jolla ei ole yhtään kulutuskirjausta tässä tapahtumassa,
+  jätetään pois — arviota ei esitetä ilman pohjaa. Yhden päivän pohjalla pienin = suurin,
+  jolloin verdikti on binäärinen ja käyttöliittymä sanoo sen ääneen ("yhden päivän
+  perusteella") eikä piirrä vaihteluväliä. Ilman `events.days`-arvoa riittoisuus näytetään
+  päivinä mutta verdiktiä ei anneta.
+- **Esitys:** vaakapalkki per tuote, sama skaala kaikilla riveillä (`0 … jäljellä × 2`),
+  jolloin tapahtuman loppumerkki on aina puolivälissä ja rivit ovat vertailukelpoisia.
+  Palkin väri on verdikti, ja havaittu vaihteluväli piirretään palkin jatkeeksi
+  läpikuultavana — epävarmuutta ei piiloteta yhteen lukuun. Verdikti on aina myös tekstinä,
+  ei pelkkänä värinä.
+
 ## 4. Teknologiapino (lukittu)
 
 - **Backend:** Node.js 20 + TypeScript + Express. Postgres-ajuri `pg` (suora SQL, ei

@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { fmtNum } from '../lib/format';
 import { t } from '../i18n';
 
 export function Spinner() {
@@ -71,6 +72,34 @@ export function CategoryChip({ category }: { category: string }) {
   return (
     <span className={`chip ${styles[category] ?? 'bg-surface-2 text-fg-muted'}`}>
       {t.categoriesShort[category]}
+    </span>
+  );
+}
+
+// Määrä kahdella rivillä: laskentayksikkö ja sen alla pakkausyksikkö ("12 pkt" / "6 kg").
+export function QtyStack({
+  qty,
+  unit,
+  packSize,
+  packUnit,
+  className = '',
+}: {
+  qty: number;
+  unit: string;
+  packSize?: number | null;
+  packUnit?: string | null;
+  className?: string;
+}) {
+  return (
+    <span className={`block text-right nums whitespace-nowrap ${className}`}>
+      <span className="block">
+        {fmtNum(qty)} {unit}
+      </span>
+      {!!packSize && packUnit && qty !== 0 && (
+        <span className="block text-xs font-normal text-fg-muted">
+          {fmtNum(qty * packSize)} {packUnit}
+        </span>
+      )}
     </span>
   );
 }
