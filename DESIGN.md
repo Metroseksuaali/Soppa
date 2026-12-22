@@ -157,6 +157,9 @@ Määritelty [index.css](frontend/src/index.css):n `@layer components`-lohkossa.
 | `nums` | Numerosarake |
 | `pb-safe` | iOS:n turva-alue kiinteissä alapalkeissa |
 
+Päivämäärä valitaan aina `DateField`illä ([DateField.tsx](frontend/src/components/DateField.tsx)),
+ei `<input type="date">`illä: selaimen oma kalenteri noudattaa selaimen kieltä eikä suomea.
+
 ## Värin merkitys
 
 Kirjaustyypin väri on sovittu ja sen pitää olla sama kaikkialla. Yksi lähde on

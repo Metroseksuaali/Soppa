@@ -5,6 +5,7 @@ import { CalendarRange, Users } from 'lucide-react';
 import { api, EventRow } from '../api';
 import { useAuth } from '../auth';
 import { Spinner, ErrorMsg } from '../components/ui';
+import { DateField } from '../components/DateField';
 import { fmtDate } from '../lib/format';
 import { t } from '../i18n';
 
@@ -210,10 +211,7 @@ function EventForm({ event, onSaved, onCancel }: { event?: EventRow; onSaved: ()
       </label>
       <div className="grid gap-3 sm:grid-cols-3">
         {dates.map(([label, value, set]) => (
-          <label key={label} className="block">
-            <span className="label">{label}</span>
-            <input className="input" type="date" value={value} onChange={(e) => set(e.target.value)} />
-          </label>
+          <DateField key={label} label={label} value={value} onChange={set} openAt={startsOn} />
         ))}
       </div>
       <div className="grid gap-3 grid-cols-2">

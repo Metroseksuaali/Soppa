@@ -65,7 +65,7 @@ frontend/
     components/            Layout (alapalkki+yläpalkki), ui (Spinner/Modal/chipit),
                            ItemPhoto (tuotekuvan otto/näyttö + ItemThumb),
                            BarcodeScanner (kameraluku + käsin syöttö, ScanButton),
-                           RunwayBar (riittävyyspalkki)
+                           RunwayBar (riittävyyspalkki), DateField (suomalainen kalenteri)
     lib/format.ts          Numeroiden, päivämäärien ja kaksoisyksikön muotoilu
     lib/image.ts           Kuvan pienennys ja pakkaus selaimessa ennen lähetystä
     lib/barcodeDecoder.ts  zxing-wasm-varalukija (dynaaminen lataus, itse tarjoiltu wasm)
