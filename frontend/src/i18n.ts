@@ -365,16 +365,31 @@ export const t = {
     consumedEmpty: 'Ei käyttökirjauksia tähän sijaintiin.',
   },
 
+  // Kalenteri (DateField)
+  calendar: {
+    choose: 'Valitse päivä',
+    clear: 'Tyhjennä',
+    prevMonth: 'Edellinen kuukausi',
+    nextMonth: 'Seuraava kuukausi',
+    prevYear: 'Edellinen vuosi',
+    nextYear: 'Seuraava vuosi',
+    weekdays: ['ma', 'ti', 'ke', 'to', 'pe', 'la', 'su'],
+    months: [
+      'Tammikuu', 'Helmikuu', 'Maaliskuu', 'Huhtikuu', 'Toukokuu', 'Kesäkuu',
+      'Heinäkuu', 'Elokuu', 'Syyskuu', 'Lokakuu', 'Marraskuu', 'Joulukuu',
+    ],
+  },
+
   // Tapahtumat
   events: {
     title: 'Tapahtumat',
     newPlaceholder: 'Uuden tapahtuman nimi',
     activeTag: 'Aktiivinen',
     dates: (from: string, to: string) => `${from}–${to}`,
-    opens: (d: string) => `avataan ${d}`,
+    opens: (d: string) => `ovet ${d}`,
     noDates: 'Päivämääriä ei ole asetettu',
     startsOn: 'Alkaa (rakennus)',
-    opensOn: 'Avataan',
+    opensOn: 'Ovet aukeavat (valinnainen)',
     endsOn: 'Loppuu (purku)',
     datesHint:
       'Tapahtuma on aktiivinen alkupäivästä loppupäivään, rakennus ja purku mukaan lukien. Päivä vaihtuu klo 06.',
@@ -525,7 +540,7 @@ export const t = {
       'Tapahtumalle ei ole asetettu loppupäivää, joten jäljellä olevia päiviä ei tiedetä. Riittoisuus näkyy päivinä, mutta ei arviota riittääkö se loppuun asti.',
     setDuration: 'Aseta päivät',
     beforeOpening: (d: string) =>
-      `Tapahtuma avataan ${d}. Rakennuspäivinä kuluu vähemmän, joten "riittää"-arvio annetaan vasta avauksen jälkeen.`,
+      `Ovet aukeavat ${d}. Rakennuspäivinä kuluu vähemmän, joten "riittää"-arvio annetaan vasta sen jälkeen.`,
     buildOnly: 'vain rakennuspäiviltä',
     eventOver: 'Tapahtuman viimeinen päivä on jo menossa tai ohi — jäljellä olevia päiviä ei ole.',
   },

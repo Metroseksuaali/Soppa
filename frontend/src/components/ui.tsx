@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { fmtNum } from '../lib/format';
 import { t } from '../i18n';
@@ -20,22 +20,54 @@ export function ErrorMsg({ error }: { error: unknown }) {
   );
 }
 
-export function Modal({
-  open,
-  onClose,
-  title,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  children: ReactNode;
-}) {
-  if (!open) return null;
+type ModalProps = { onClose: () => void; title: string; children: ReactNode };
+
+export function Modal({ open, ...props }: ModalProps & { open: boolean }) {
+  return open ? <OpenModal {...props} /> : null;
+}
+
+// Oma komponentti, jotta avaaja luetaan ennen kuin sisällön autoFocus ehtii siirtää kohdistuksen.
+function OpenModal({ onClose, title, children }: ModalProps) {
+  const [opener] = useState(() => document.activeElement);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [opener]);
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape') onClose();
+    if (e.key !== 'Tab' || !panel.current) return;
+    // Sarkain kiertää ikkunan sisällä eikä karkaa sen taakse.
+    const stops = panel.current.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
+    );
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === panel.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
       <div className="absolute inset-0" onClick={onClose} aria-hidden />
-      <div className="relative z-10 w-full sm:max-w-md bg-surface border-t sm:border border-line rounded-t-2xl sm:rounded-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 max-h-[90vh] overflow-y-auto">
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        className="relative z-10 w-full sm:max-w-md outline-none bg-surface border-t sm:border border-line rounded-t-2xl sm:rounded-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 max-h-[90vh] overflow-y-auto"
+      >
         <div className="flex items-center justify-between gap-3 mb-3">
           <h2 className="text-base font-bold text-fg">{title}</h2>
           <button
