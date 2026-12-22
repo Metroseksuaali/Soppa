@@ -64,9 +64,11 @@ export function fmtDateTime(iso: string): string {
   });
 }
 
+// Pelkkä päivä 'VVVV-KK-PP'. Date lukee sen UTC-keskiyönä, joten se myös muotoillaan
+// UTC:nä: muuten UTC:n länsipuolella näkyisi edellinen päivä.
 export function fmtDate(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleDateString('fi-FI', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return d.toLocaleDateString('fi-FI', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 // Etumerkki lokinäkymään.
