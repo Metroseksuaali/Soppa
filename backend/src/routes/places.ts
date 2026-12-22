@@ -1,8 +1,10 @@
 import { Router } from 'express';
+import { PoolClient } from 'pg';
 import { z } from 'zod';
 import { query, withTx } from '../db';
 import { asyncHandler, HttpError } from '../util';
 import { requireAuth, requireAdmin } from '../auth';
+import { forgetOpenCounts, lockItem } from '../stock';
 
 // Säilytyspaikat: missä tuotetta pidetään (kylmiö, jääkaappi). Vain laskentalistan
 // jaottelu — paikoilla ei ole omaa saldoa eikä siirtoja kirjata.
@@ -40,6 +42,17 @@ placesRouter.post(
   })
 );
 
+// Irrottaa tuotteen paikasta. Kesken olevan tarkastuksen luvut eivät enää kata samoja
+// paikkoja, joten tuote on laskettava uudelleen.
+async function detach(client: PoolClient, placeId: number, itemId: number) {
+  await lockItem(client, itemId);
+  const { rowCount } = await client.query('DELETE FROM item_storage WHERE place_id = $1 AND item_id = $2', [
+    placeId,
+    itemId,
+  ]);
+  if (rowCount) await forgetOpenCounts(client, itemId);
+}
+
 // Poisto piilottaa paikan ja irrottaa tuotteet; vanhat laskennat säilyvät.
 placesRouter.delete(
   '/:id',
@@ -52,7 +65,8 @@ placesRouter.delete(
         [id]
       );
       if (rowCount === 0) throw new HttpError(404, 'Säilytyspaikkaa ei löydy');
-      await client.query('DELETE FROM item_storage WHERE place_id = $1', [id]);
+      const { rows } = await client.query('SELECT item_id FROM item_storage WHERE place_id = $1 ORDER BY item_id', [id]);
+      for (const { item_id } of rows) await detach(client, id, item_id);
     });
     res.json({ ok: true });
   })
@@ -76,10 +90,7 @@ placesRouter.put(
 placesRouter.delete(
   '/:id/items/:itemId',
   asyncHandler(async (req, res) => {
-    await query('DELETE FROM item_storage WHERE place_id = $1 AND item_id = $2', [
-      parseInt(req.params.id, 10),
-      parseInt(req.params.itemId, 10),
-    ]);
+    await withTx((client) => detach(client, parseInt(req.params.id, 10), parseInt(req.params.itemId, 10)));
     res.json({ ok: true });
   })
 );

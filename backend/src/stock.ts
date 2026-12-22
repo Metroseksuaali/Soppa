@@ -40,6 +40,17 @@ export async function activeEventId(client: PoolClient): Promise<number | null> 
   return rows[0].id;
 }
 
+// Unohtaa tuotteen laskennat keskeneräisistä tarkastuksista, jolloin se näkyy taas
+// laskemattomana. Kutsujan pitää pitää tuoterivin lukko.
+export async function forgetOpenCounts(client: PoolClient, itemId: number, checkId: number | null = null) {
+  await client.query(
+    `DELETE FROM check_counts cc USING stock_checks c
+     WHERE c.id = cc.check_id AND c.completed_at IS NULL
+       AND cc.item_id = $1 AND ($2::int IS NULL OR c.id = $2)`,
+    [itemId, checkId]
+  );
+}
+
 // Saldo saa mennä miinukselle, mutta vain kun kirjaaja on nähnyt varoituksen.
 export async function assertStockOrAllowed(
   client: PoolClient,

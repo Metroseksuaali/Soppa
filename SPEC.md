@@ -83,8 +83,11 @@ Tapahtumalla on nimi, **alkupäivä** (rakennus), valinnainen **avauspäivä**, 
 
 - **Aktiivisuutta ei tallenneta**, se johdetaan: `active_event_id()` palauttaa tapahtuman,
   jonka päivät kattavat kuluvan cateringpäivän. Admin voi ohittaa päivät käsin
-  (`status_override` = `open` / `closed`); päivien muuttaminen nollaa ohituksen.
-- Päällekkäiset päivät torjutaan (409).
+  (`status_override` = `open` / `closed`); päivien muuttaminen nollaa ohituksen. Käsin
+  avattu on aktiivinen, kunnes sen loppupäivä on ohi tai seuraava tapahtuma alkaa
+  (`opened_on` = avauspäivä).
+- Päällekkäiset päivät torjutaan (409), myös kun suljettu tapahtuma palautetaan seuraamaan
+  päivämääriä.
 - **Cateringpäivä vaihtuu klo 06** Helsingin aikaa, jotta yövuoron kirjaukset kuuluvat
   sille päivälle jota ne koskevat. Raja on vain SQL-funktiossa `catering_day()`.
 - Kirjaukset leimataan aktiiviseen tapahtumaan. Tapahtumien välillä kaikki muu paitsi
@@ -286,10 +289,15 @@ laskijat liittyvät.
 - Monen paikan tuotteen luvut lasketaan yhteen, ja saldo korjataan vasta kun kaikki sen
   paikat on laskettu. Uudelleenlaskenta korvaa saman tarkastuksen aiemman korjauksen.
 - Laskematta jäänyt tuote ei muutu. API ei palauta odotettua saldoa ennen laskentaa.
-- Edelliseltä cateringpäivältä kesken jäänyt yötarkastus suljetaan, kun uusi aloitetaan.
+- Yötarkastusta voi jatkaa klo 06 rajan yli. Kun kukaan ei ole laskenut kahteen tuntiin,
+  edellisen päivän tarkastus on vanhentunut ja suljetaan, kun uusi aloitetaan. Purku
+  vanhenee, kun toinen tapahtuma on käynnissä.
+- Jos tuote irrotetaan paikasta tai tarkastuksen kirjaus perutaan kesken tarkastuksen,
+  tuote palaa laskemattomaksi.
 - **Purku** etenee kolmessa vaiheessa: palauta sijainneista → laske paikat → puuttuvat.
   Alueille voi valita vastuuhenkilön. Palautuvan tuotteen vajetta ei korjata itsestään,
   vaan se jää puuttuvien listalle, kunnes se merkitään kadonneeksi tai rikkoontuneeksi.
+  Vaje lasketaan laskentahetken saldosta, joten myöhempi palautus ei näy puutteena.
 
 ## 4. Teknologiapino (lukittu)
 
@@ -332,6 +340,7 @@ CREATE TABLE events (
   opens_on DATE,                   -- varsinainen avauspäivä (valinnainen)
   ends_on DATE,                    -- viimeinen päivä, purku mukaan lukien
   status_override TEXT CHECK (status_override IN ('open','closed')), -- NULL = päivien mukaan
+  opened_on DATE,                  -- cateringpäivä jona avattiin käsin
   org_count INT,                   -- orgien määrä (§3.7); NULL = ei kirjattu
   days INT,                        -- kesto käsin, vain vanhat tapahtumat ilman päiviä
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

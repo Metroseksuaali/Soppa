@@ -156,6 +156,7 @@ function EventForm({ event, onSaved, onCancel }: { event?: EventRow; onSaved: ()
   const [endsOn, setEndsOn] = useState(event?.ends_on ?? '');
 
   const hasDates = !!startsOn && !!endsOn;
+  const anyDate = !!startsOn || !!opensOn || !!endsOn;
   // Päivien lähetys nollaa käsin tehdyn avauksen, joten lähetetään vain kun ne muuttuivat.
   const datesChanged =
     startsOn !== (event?.starts_on ?? '') || opensOn !== (event?.opens_on ?? '') || endsOn !== (event?.ends_on ?? '');
@@ -169,6 +170,8 @@ function EventForm({ event, onSaved, onCancel }: { event?: EventRow; onSaved: ()
         ...(hasDates && datesChanged
           ? { dates: { starts_on: startsOn, opens_on: opensOn || null, ends_on: endsOn } }
           : {}),
+        // Kaikki päivät tyhjennetty: poistetaan ne myös tapahtumalta.
+        ...(event && datesChanged && !anyDate ? { dates: null } : {}),
       };
       return event ? api.patch(`/events/${event.id}`, body) : api.post('/events', body);
     },
@@ -186,7 +189,6 @@ function EventForm({ event, onSaved, onCancel }: { event?: EventRow; onSaved: ()
     [t.events.endsOn, endsOn, setEndsOn],
   ];
   // Uudella tapahtumalla päivät ovat pakolliset; vajaita päiviä ei tallenneta kenellekään.
-  const anyDate = !!startsOn || !!opensOn || !!endsOn;
   const valid = !!name.trim() && (hasDates || (!!event && (!anyDate || !datesChanged)));
 
   return (

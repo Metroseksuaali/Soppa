@@ -1,7 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from './config';
-import { HttpError } from './util';
+import { query } from './db';
+import { asyncHandler, HttpError } from './util';
 
 export interface AuthUser {
   id: number;
@@ -36,23 +37,25 @@ export function cookieOptions() {
   };
 }
 
-// Vaatii kirjautuneen käyttäjän.
-export function requireAuth(req: Request, _res: Response, next: NextFunction) {
+// Vaatii kirjautuneen käyttäjän. Tili ja oikeudet luetaan kannasta joka pyynnöllä: eväste
+// on voimassa 30 päivää, mutta käytöstä poistetun tilin pitää lakata toimimasta heti.
+export const requireAuth = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   const token = req.cookies?.[COOKIE_NAME];
   if (!token) throw new HttpError(401, 'Kirjautuminen vaaditaan');
+  let id: number;
   try {
-    const payload = jwt.verify(token, config.jwtSecret) as AuthUser & { iat: number; exp: number };
-    req.user = {
-      id: payload.id,
-      username: payload.username,
-      display_name: payload.display_name,
-      is_admin: payload.is_admin,
-    };
-    next();
+    id = (jwt.verify(token, config.jwtSecret) as AuthUser).id;
   } catch {
     throw new HttpError(401, 'Istunto vanhentunut');
   }
-}
+  const { rows } = await query<AuthUser>(
+    'SELECT id, username, display_name, is_admin FROM users WHERE id = $1 AND active',
+    [id]
+  );
+  if (rows.length === 0) throw new HttpError(401, 'Tili ei ole käytössä');
+  req.user = rows[0];
+  next();
+});
 
 // Vaatii admin-oikeudet (requireAuth pitää ajaa ensin).
 export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
