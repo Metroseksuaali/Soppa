@@ -12,6 +12,8 @@ export const authRouter = Router();
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
+  // Vain epäonnistuneet lasketaan: koko tiimi kirjautuu samasta Wi-Fistä (sama IP).
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Liikaa kirjautumisyrityksiä, yritä myöhemmin uudelleen' },

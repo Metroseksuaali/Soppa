@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { fmtNum } from '../lib/format';
 import { t } from '../i18n';
@@ -35,7 +35,7 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
       <div className="absolute inset-0" onClick={onClose} aria-hidden />
-      <div className="relative z-10 w-full sm:max-w-md bg-surface border-t sm:border border-line rounded-t-2xl sm:rounded-xl p-4 pb-safe sm:pb-4 max-h-[90vh] overflow-y-auto">
+      <div className="relative z-10 w-full sm:max-w-md bg-surface border-t sm:border border-line rounded-t-2xl sm:rounded-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between gap-3 mb-3">
           <h2 className="text-base font-bold text-fg">{title}</h2>
           <button
@@ -52,6 +52,65 @@ export function Modal({
   );
 }
 
+const CONFIRM_SECONDS = 5;
+
+// Laskettu määrä poikkeaa paljon saldosta. Tallennus aukeaa vasta viiveen jälkeen, jotta
+// luku ehditään oikeasti tarkistaa eikä varoitusta kuitata ohi. Renderöi vain kun tarvitaan:
+// laskuri alkaa komponentin luonnista.
+export function CountConfirm({
+  item,
+  unit,
+  expected,
+  counted,
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  item: string;
+  unit: string;
+  expected: number;
+  counted: number;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const [left, setLeft] = useState(CONFIRM_SECONDS);
+  useEffect(() => {
+    if (left <= 0) return;
+    const id = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(id);
+  }, [left]);
+  const diff = counted - expected;
+
+  return (
+    <Modal open onClose={onCancel} title={t.count.confirmTitle}>
+      <p className="text-sm text-fg-muted">{t.count.confirmBody(item)}</p>
+      <dl className="my-3 grid grid-cols-3 gap-2 text-center">
+        {[
+          [t.count.counted, fmtNum(counted)],
+          [t.count.expected, fmtNum(expected)],
+          [t.count.diff, `${diff > 0 ? '+' : '−'}${fmtNum(Math.abs(diff))}`],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-lg bg-surface-2 py-2">
+            <dt className="text-xs text-fg-muted">{label}</dt>
+            <dd className="font-bold nums">
+              {value} {unit}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex gap-2">
+        <button className="btn-secondary flex-1" onClick={onCancel}>
+          {t.count.recount}
+        </button>
+        <button className="btn-primary flex-1 nums" disabled={left > 0 || pending} onClick={onConfirm}>
+          {left > 0 ? t.count.saveIn(left) : t.common.save}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 // Kirjaustyypin väri — yksi lähde, jotta sama kirjaustyyppi on samanvärinen
 // joka näkymässä. Väri kertoo mitä kirjaus tekee saldolle; ks. DESIGN.md
 // "Värin merkitys". Käyttäjä nyt: Kirjaa-sivun toimintovalitsin ja otsikko.
@@ -61,6 +120,7 @@ export const movementStyle: Record<string, { bg: string; ink: string }> = {
   palautus: { bg: 'bg-indigo-500/10', ink: 'text-indigo-700 dark:text-indigo-300' },
   kulutus: { bg: 'bg-rose-500/10', ink: 'text-rose-700 dark:text-rose-300' },
   inventointi: { bg: 'bg-amber-500/10', ink: 'text-amber-700 dark:text-amber-300' },
+  poisto: { bg: 'bg-red-500/10', ink: 'text-red-700 dark:text-red-300' },
 };
 
 export function CategoryChip({ category }: { category: string }) {

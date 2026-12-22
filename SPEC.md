@@ -12,10 +12,11 @@
 
 Web-sovellus catering-tiimille tapahtumassa Assembly. Korvaa nykyisen Google
 Sheets -seurannan. Käyttö pääasiassa puhelimella. Julkaistaan julkisena verkkopalveluna
-kirjautumisen takana (HTTPS). Idea on niin että jokaiseen eventtiin avataan uusi tili jota catering tiimi käyttää. Tilin määrittää aina tapahtumaan admin esikseen. 
+kirjautumisen takana (HTTPS). Admin luo jokaiselle tekijälle oman tilin ennen
+tapahtumaa ja poistaa tilit käytöstä sen jälkeen, joten loki kertoo kuka teki mitä.
 
-Malli on tarkoituksella yksinkertainen: **varasto on oletus**, ja siihen kohdistuu neljä
-toimintoa (lisäys, vienti, kulutus, inventointi). Jokainen toiminto kirjautuu lokiin,
+Malli on tarkoituksella yksinkertainen: **varasto on oletus**, ja siihen kohdistuu kuusi
+toimintoa: **Lisää, Vie, Palauta, Käytä, Laske, Poista**. Jokainen toiminto kirjautuu lokiin,
 josta lasketaan varastosaldo ja josta saadaan tapahtuma- ja päiväkohtaiset raportit.
 
 Kolme tuotekategoriaa: **Ruoka**, **Tavara**, **Kalusteet** — pelkkä suodatin, ei
@@ -36,22 +37,40 @@ Jokaisella tuotteella on varastosaldo. Saldoa **ei tallenneta erillisenä lukuna
 lasketaan lokista (summa). Näin jokaisesta muutoksesta jää jälki (kuka, mitä, milloin,
 mihin tapahtumaan) ja raportit ovat pelkkää lokin suodatusta.
 
-### 3.2 Neljä toimintoa
-- **Lisäys (+):** tavaraa tulee varastoon. Varastosaldo kasvaa.
-- **Vienti:** tavara varastosta **sijaintiin** (esim. "Päälava", "Kids", "Combobase", ). Vain
-  palautuville tuotteille. Varastosaldo laskee, sijainnin saldo kasvaa.
-- **Palautus:** tavara sijainnista takaisin varastoon. Varastosaldo kasvaa, sijainnin
-  laskee.
-- **Kulutus (−):** tavara poistuu pysyvästi (kertakäyttöastiat, elintarvikkeet).
-  Varastosaldo laskee eikä palaa. Voi pitää merkitä sijainti (missä käytettiin)
-  raporttia varten.
-- **Inventointi:** lasketaan fyysinen määrä; saldo korjataan siihen ja erotus kirjautuu.
-  Voi tehdä milloin vain (esim. tapahtuman alussa) — ei pakollinen portti.
+### 3.2 Toiminnot
+Käyttöliittymä käyttää samaa verbiä kaikkialla: napissa "Käytä", lokissa "Käytetty".
+
+- **Lisää** (`lisays`): tavaraa tulee varastoon. Alkuperä ("Ostettu" / "Sponsorilta") on
+  pakollinen valinta ilman oletusta.
+- **Vie** (`vienti`): tavara varastosta **sijaintiin** (esim. "Päälava"). Vain palautuville.
+- **Palauta** (`palautus`): tavara sijainnista takaisin varastoon.
+- **Käytä** (`kulutus`): kirjataan silloin kun tuote otetaan esille. Vain tapahtuman aikana
+  (muuten 409). Sijainti on valinnainen ja aina aluksi tyhjä.
+- **Laske** (`inventointi`): ks. laskentasääntö alla.
+- **Poista** (`poisto`): tavara poistuu ilman että sitä käytettiin. Syy on pakollinen:
+  `lootti` (lahjoitettu ruoka), `rikkoontunut`, `kadonnut`, `pilaantunut`. Näkyy raportissa
+  erikseen eikä kasvata ennustetta eikä riittävyyden menekkiä. Palautuvan voi poistaa myös
+  sijainnista, jolloin varastosaldo ei muutu.
+
+**Laskentasääntö** (sama "Laske"-toiminnossa ja tarkastuksissa, `applyCount`):
+
+| Ero saldoon | Kirjaus |
+|-------------|---------|
+| Vaje, kuluva tuote, tapahtuma käynnissä | `kulutus` — unohtunut kirjaus on menekkiä |
+| Ylijäämä, palautuva tuote tai ei tapahtumaa | `inventointi`, pelkkä saldokorjaus |
+
+Laskija ei näe saldoa ennen kuin luku on syötetty. Jos ero on vähintään 20 % **ja** 2
+yksikköä, palvelin vastaa `status: 'confirm'` tallentamatta mitään; käyttöliittymä näyttää
+eron ja avaa Tallenna-napin 5 sekunnin kuluttua.
+
+**Miinussaldo** on sallittu käytössä, viennissä ja poistossa, kun kirjaaja on nähnyt
+varoituksen (`allow_negative`). Muuten unohtunut lisäys estäisi oikean kirjauksen. Tuote
+näkyy etusivulla "Tarkista saldo" -listalla, kunnes joku laskee sen.
 
 ### 3.3 Palautuva vs. kuluva = tuotteen ominaisuus
 Tuotteella on `returnable`-lippu. Kalusteet ja kiinteä tavara (kulhot, kanisterit) →
 palautuvia (vienti/palautus). Elintarvikkeet ja kertakäyttötavara → kuluvia (kulutus).
-Valinta tehdään **kerran tuotetta luodessa**, ei joka kirjauksessa. Pitää myös ottaa huomioon että kiinteiden astioiden tai kalusteiden mennessä mahdollisesti rikki niin saldoa pitää silti pystyä vähentämään.
+Valinta tehdään **kerran tuotetta luodessa**, ei joka kirjauksessa. Rikkoutunut tai kadonnut palautuva tuote kirjataan Poista-toiminnolla.
 
 ### 3.4 Kaksoisyksikkö
 Tuotteella on laskentayksikkö ja valinnainen pakkauskoko. Esim. Leipä: `unit='pkt'`,
@@ -59,11 +78,18 @@ Tuotteella on laskentayksikkö ja valinnainen pakkauskoko. Esim. Leipä: `unit='
 Jos `pack_size` puuttuu, näytetään vain laskentayksikkö.
 
 ### 3.5 Tapahtumat
-Kevyt: tapahtumalla on nimi, aktiivisuustila ja kaksi valinnaista mittalukua
-(**orgien määrä** ja **kesto päivinä**, §3.7). Yksi tapahtuma on aktiivinen kerrallaan,
-ja uudet kirjaukset leimataan siihen. Varastosaldo on **jatkuva** tapahtumien yli (ei
-nollausta). Tuote joka ei enää palaa käyttöön (esim. sponsorin lahjoittama juusto)
-hoidetaan **arkistoimalla** se, kun sitä ei enää tarvita — ei erillistä mekanismia.
+Tapahtumalla on nimi, **alkupäivä** (rakennus), valinnainen **avauspäivä**, **loppupäivä**
+(purku) ja orgien määrä (§3.7). Vain admin luo ja muokkaa tapahtumia.
+
+- **Aktiivisuutta ei tallenneta**, se johdetaan: `active_event_id()` palauttaa tapahtuman,
+  jonka päivät kattavat kuluvan cateringpäivän. Admin voi ohittaa päivät käsin
+  (`status_override` = `open` / `closed`); päivien muuttaminen nollaa ohituksen.
+- Päällekkäiset päivät torjutaan (409).
+- **Cateringpäivä vaihtuu klo 06** Helsingin aikaa, jotta yövuoron kirjaukset kuuluvat
+  sille päivälle jota ne koskevat. Raja on vain SQL-funktiossa `catering_day()`.
+- Kirjaukset leimataan aktiiviseen tapahtumaan. Tapahtumien välillä kaikki muu paitsi
+  "Käytä" toimii. Varastosaldo on **jatkuva** tapahtumien yli.
+- Tuote joka ei enää palaa käyttöön hoidetaan **arkistoimalla**.
 
 ### 3.6 Tuotekuva
 
@@ -95,7 +121,7 @@ kulutushistoriasta kerroin, jolla tulevan tapahtuman tarve arvioidaan — esim. 
 tilaukset voi tehdä ennakkoon aiempien vuosien menekin perusteella.
 
 **Kesto** ei ole pakollinen: `event_metrics`-näkymä päättelee sen järjestyksessä
-käsin syötetty → `ends_at − starts_at` (+1 pv) → kulutuskirjausten eri päivien määrä → 1.
+käsin syötetty (vain vanhat tapahtumat ilman päiviä) → `ends_on − starts_on` (+1 pv) → kulutuskirjausten eri päivien määrä → 1.
 Näin vanhat tapahtumat kelpaavat pohjadataksi ilman käsityötä.
 
 **Kaksi laskentatapaa**, käyttäjä valitsee:
@@ -209,7 +235,7 @@ kaikki raportit, tämä on pelkkää lokin lukua — mitään ei kirjata eikä t
 laskettuna.
 
 - **Menekki tämän tapahtuman omista päivistä.** Päivämenekki = `kulutus`-kirjaukset
-  ryhmiteltynä `date(created_at AT TIME ZONE 'Europe/Helsinki')` ja tapahtumaan. Aiempien
+  ryhmiteltynä cateringpäivään (`catering_day()`, §3.5) ja tapahtumaan. Aiempien
   tapahtumien historiaa ei sekoiteta mukaan: ennuste ja riittävyys pidetään erillisinä,
   jottei arvion pohja ole epäselvä.
 - **Vaihteluväli määrittää verdiktin — kynnysarvoja ei ole.** Keskimenekin lisäksi otetaan
@@ -228,20 +254,42 @@ laskettuna.
   ja "ei kirjattu" toisistaan, joten tyhjiä päiviä ei tulkita nollapäiviksi. Sama tulkinta on
   `event_metrics.days_effective`-näkymässä (§3.7). Valinta on konservatiivinen: nopeus jää
   korkeammaksi ja varoitus tulee ennemmin liian aikaisin kuin liian myöhään.
-- **Jäljellä olevat päivät tulevat `events.days`-kentästä**, ei `days_effective`istä:
-  jälkimmäinen putoaa käynnissä olevalla tapahtumalla kulutuspäivien lukumäärään, jolloin
-  jäljellä olisi aina 0. `jäljellä = days − kuluneet`, missä kuluneet lasketaan
-  `starts_at`ista Helsingin vuorokausirajalla. Kuluva päivä on jo mukana varastosaldossa.
+- **Jäljellä olevat päivät** = `ends_on` − kuluva cateringpäivä; ennen alkua koko kesto.
+  Kuluva päivä on jo mukana varastosaldossa.
+- **Rakennuspäivät eivät lupaa liikaa.** Kun tuotteella on menekkiä avauspäivästä alkaen,
+  vain ne päivät lasketaan. Jos menekki on pelkästään rakennuspäiviltä (`build_only`),
+  "riittää"-verdiktiä ei anneta; "ei riitä" ja "tiukalla" annetaan normaalisti.
 - **Ilman dataa ei riviä.** Tuote, jolla ei ole yhtään kulutuskirjausta tässä tapahtumassa,
   jätetään pois — arviota ei esitetä ilman pohjaa. Yhden päivän pohjalla pienin = suurin,
   jolloin verdikti on binäärinen ja käyttöliittymä sanoo sen ääneen ("yhden päivän
-  perusteella") eikä piirrä vaihteluväliä. Ilman `events.days`-arvoa riittoisuus näytetään
+  perusteella") eikä piirrä vaihteluväliä. Ilman loppupäivää riittoisuus näytetään
   päivinä mutta verdiktiä ei anneta.
 - **Esitys:** vaakapalkki per tuote, sama skaala kaikilla riveillä (`0 … jäljellä × 2`),
   jolloin tapahtuman loppumerkki on aina puolivälissä ja rivit ovat vertailukelpoisia.
   Palkin väri on verdikti, ja havaittu vaihteluväli piirretään palkin jatkeeksi
   läpikuultavana — epävarmuutta ei piiloteta yhteen lukuun. Verdikti on aina myös tekstinä,
   ei pelkkänä värinä.
+
+### 3.12 Säilytyspaikat ja tarkastukset
+
+**Säilytyspaikka** (Kylmiö, Catering-jääkaappi, Kuivahylly) jakaa laskentalistan osiin.
+Se ei ole sijainti (§3.2) eikä sillä ole omaa saldoa: saldo on yhteinen, tuote voi olla
+monessa paikassa eikä siirtoja kirjata. Kuka tahansa voi lisätä paikkoja ja vaihtaa
+tuotteen paikkoja, vain admin poistaa paikan.
+
+**Yötarkastus** (`yo`): kuluvat tuotteet, paikka kerrallaan. **Purkuinventaario**
+(`purku`): kaikki tuotteet. Kummastakin on kerrallaan yksi keskeneräinen, johon kaikki
+laskijat liittyvät.
+
+- Listalla ovat tuotteet joilla on saldoa tai kirjauksia tässä tapahtumassa. Tuote ilman
+  paikkaa on omassa "Ei säilytyspaikkaa" -osiossaan.
+- Monen paikan tuotteen luvut lasketaan yhteen, ja saldo korjataan vasta kun kaikki sen
+  paikat on laskettu. Uudelleenlaskenta korvaa saman tarkastuksen aiemman korjauksen.
+- Laskematta jäänyt tuote ei muutu. API ei palauta odotettua saldoa ennen laskentaa.
+- Edelliseltä cateringpäivältä kesken jäänyt yötarkastus suljetaan, kun uusi aloitetaan.
+- **Purku** etenee kolmessa vaiheessa: palauta sijainneista → laske paikat → puuttuvat.
+  Alueille voi valita vastuuhenkilön. Palautuvan tuotteen vajetta ei korjata itsestään,
+  vaan se jää puuttuvien listalle, kunnes se merkitään kadonneeksi tai rikkoontuneeksi.
 
 ## 4. Teknologiapino (lukittu)
 
@@ -280,16 +328,16 @@ CREATE TABLE users (
 CREATE TABLE events (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
-  active BOOLEAN NOT NULL DEFAULT FALSE,
-  starts_at TIMESTAMPTZ,
-  ends_at TIMESTAMPTZ,
+  starts_on DATE,                  -- ensimmäinen päivä, rakennus mukaan lukien
+  opens_on DATE,                   -- varsinainen avauspäivä (valinnainen)
+  ends_on DATE,                    -- viimeinen päivä, purku mukaan lukien
+  status_override TEXT CHECK (status_override IN ('open','closed')), -- NULL = päivien mukaan
   org_count INT,                   -- orgien määrä (§3.7); NULL = ei kirjattu
-  days INT,                        -- kesto päivinä käsin; NULL = päätellään
+  days INT,                        -- kesto käsin, vain vanhat tapahtumat ilman päiviä
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by INT REFERENCES users(id)
 );
--- Vain yksi tapahtuma aktiivisena kerrallaan:
-CREATE UNIQUE INDEX one_active_event ON events (active) WHERE active;
+-- Lisäksi vanhat starts_at / ends_at, joita ei enää käytetä.
 
 CREATE TABLE locations (
   id SERIAL PRIMARY KEY,
@@ -359,10 +407,10 @@ CREATE INDEX idx_item_barcodes_item ON item_barcodes(item_id);
 CREATE TABLE movements (
   id BIGSERIAL PRIMARY KEY,
   item_id INT NOT NULL REFERENCES items(id),
-  type TEXT NOT NULL CHECK (type IN ('lisays','vienti','palautus','kulutus','inventointi')),
+  type TEXT NOT NULL CHECK (type IN ('lisays','vienti','palautus','kulutus','inventointi','poisto')),
   quantity NUMERIC(12,3) NOT NULL, -- laskentayksikössä; inventoinnissa etumerkillinen korjausdelta
-  counted NUMERIC(12,3),           -- vain inventointi: laskettu absoluuttinen määrä (audit)
-  location_id INT REFERENCES locations(id), -- vienti/palautus: kohde; kulutus: valinnainen
+  counted NUMERIC(12,3),           -- laskennasta syntynyt kirjaus: laskettu määrä (audit)
+  location_id INT REFERENCES locations(id), -- vienti/palautus: kohde; kulutus/poisto: valinnainen
   event_id INT REFERENCES events(id),
   user_id INT NOT NULL REFERENCES users(id),
   note TEXT,
@@ -370,6 +418,10 @@ CREATE TABLE movements (
   voids_id BIGINT REFERENCES movements(id),
   import_batch TEXT,               -- historiatuonnin erätunniste (§3.9); NULL = normaali kirjaus
   sponsored BOOLEAN NOT NULL DEFAULT FALSE, -- lisäys saatiin lahjoituksena (§3.8)
+  reason TEXT,                     -- vain poisto: lootti|rikkoontunut|kadonnut|pilaantunut
+  check_id INT REFERENCES stock_checks(id), -- syntyi tarkastuksesta (§3.12)
+  voided_by INT REFERENCES users(id),
+  voided_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_mov_item    ON movements(item_id);
@@ -377,6 +429,9 @@ CREATE INDEX idx_mov_event   ON movements(event_id);
 CREATE INDEX idx_mov_type    ON movements(type);
 CREATE INDEX idx_mov_created ON movements(created_at);
 CREATE INDEX idx_mov_loc     ON movements(location_id);
+
+-- Säilytyspaikat ja tarkastukset (§3.12): storage_places, item_storage, stock_checks,
+-- check_counts, check_assignments — ks. db/migrations/007_checks_and_places.sql.
 
 CREATE TABLE schema_migrations (
   version TEXT PRIMARY KEY,
@@ -387,7 +442,7 @@ CREATE TABLE schema_migrations (
 ## 6. Saldon laskenta (näkymät)
 
 Varastosaldo = lokin etumerkillinen summa. Etumerkit tyypeittäin: `lisays` +, `palautus`
-+, `inventointi` + (delta jo etumerkillinen), `vienti` −, `kulutus` −.
++, `inventointi` + (delta jo etumerkillinen), `vienti` −, `kulutus` −, `poisto` − (sijainnista poistettaessa 0).
 
 ```sql
 CREATE VIEW varasto_stock AS
@@ -398,6 +453,7 @@ SELECT i.id AS item_id,
     WHEN 'inventointi' THEN m.quantity
     WHEN 'vienti'      THEN -m.quantity
     WHEN 'kulutus'     THEN -m.quantity
+    WHEN 'poisto'      THEN CASE WHEN m.location_id IS NULL THEN -m.quantity ELSE 0 END
   END), 0) AS qty
 FROM items i
 LEFT JOIN movements m ON m.item_id = i.id AND m.voided = FALSE
@@ -407,10 +463,11 @@ GROUP BY i.id;
 CREATE VIEW location_stock AS
 SELECT m.item_id, m.location_id,
   COALESCE(SUM(CASE m.type WHEN 'vienti' THEN m.quantity
-                           WHEN 'palautus' THEN -m.quantity END), 0) AS qty
+                           WHEN 'palautus' THEN -m.quantity
+                           WHEN 'poisto' THEN -m.quantity END), 0) AS qty
 FROM movements m
 WHERE m.voided = FALSE AND m.location_id IS NOT NULL
-  AND m.type IN ('vienti','palautus')
+  AND m.type IN ('vienti','palautus','poisto')
 GROUP BY m.item_id, m.location_id;
 ```
 
@@ -422,10 +479,8 @@ CREATE VIEW event_metrics AS
 SELECT e.id AS event_id, e.org_count, e.days AS days_manual,
   COALESCE(
     e.days,
-    CASE WHEN e.starts_at IS NOT NULL AND e.ends_at IS NOT NULL
-         THEN GREATEST(1, (date(e.ends_at   AT TIME ZONE 'Europe/Helsinki')
-                         - date(e.starts_at AT TIME ZONE 'Europe/Helsinki')) + 1) END,
-    NULLIF((SELECT COUNT(DISTINCT date(m.created_at AT TIME ZONE 'Europe/Helsinki'))
+    e.ends_on - e.starts_on + 1,
+    NULLIF((SELECT COUNT(DISTINCT catering_day(m.created_at))
             FROM movements m
             WHERE m.event_id = e.id AND m.voided = FALSE AND m.type = 'kulutus'), 0),
     1
@@ -440,11 +495,12 @@ FROM events e;
 | `lisays`      | + quantity         | –           | – |
 | `vienti`      | − quantity         | pakollinen (sijainti) | vain `returnable=true` |
 | `palautus`    | + quantity         | pakollinen (sijainti) | vain `returnable=true` |
-| `kulutus`     | − quantity         | valinnainen | – |
+| `kulutus`     | − quantity         | valinnainen | vain tapahtuman aikana |
+| `poisto`      | − quantity (0 jos sijainnista) | valinnainen, vain `returnable=true` | syy pakollinen; sijainnista enintään ulkona oleva määrä |
 | `inventointi` | + delta            | –           | delta = counted − nykysaldo |
 
-Inventoinnissa backend laskee nykysaldon, `delta = counted − nykysaldo`, ja tallentaa
-rivin jossa `quantity = delta` (voi olla negatiivinen) ja `counted` = laskettu luku.
+Laskennassa backend laskee eron `counted − nykysaldo` ja tallentaa sen §3.2:n säännön
+mukaan joko `inventointi`- tai `kulutus`-rivinä. `counted` = laskettu luku.
 
 ## 8. API-endpointit
 
@@ -489,25 +545,38 @@ Kaikki JSON, autentikointi cookiessa. Virheet `{ error }` + HTTP-koodi.
 
 **Sijainnit**
 - `GET /api/locations?active=true` · `POST /api/locations {name}` (kind='sijainti')
-- `PATCH /api/locations/:id {name?,active?}`
+- `PATCH /api/locations/:id {name?,active?}` (`active` vain admin)
+
+**Säilytyspaikat** (§3.12)
+- `GET /api/places` → paikat + `item_ids` · `POST /api/places {name}`
+- `DELETE /api/places/:id` (admin) · `PUT|DELETE /api/places/:id/items/:itemId`
+
+**Tarkastukset** (§3.12)
+- `GET /api/checks/current?kind=yo|purku` → keskeneräinen tai `null` · `GET /api/checks/last`
+- `POST /api/checks {kind}` → aloita tai liity · `GET /api/checks/people`
+- `POST /api/checks/:id/count {item_id, place_id|null, counted, confirm?}` →
+  `{status: 'ok'|'partial'|'missing'|'confirm', expected?, counted?}`
+- `PUT /api/checks/:id/assignment {area: 'place:3'|'location:5', user_id|null}`
+- `POST /api/checks/:id/missing {item_id, quantity, reason}` · `POST /api/checks/:id/complete`
 
 **Tapahtumat**
-- `GET /api/events` · `GET /api/events/active` · `POST /api/events {name, org_count?, days?}`
-- `PATCH /api/events/:id {name?,active?,org_count?,days?}` (active=true → tekee tästä ainoan
-  aktiivisen; `org_count`/`days` = `null` tyhjentää luvun)
-- `POST /api/events/:id/close` (asettaa ends_at, active=false)
+- `GET /api/events` · `GET /api/events/active`
+- `POST /api/events {name, org_count?, dates?: {starts_on, opens_on|null, ends_on}}` (admin)
+- `PATCH /api/events/:id {name?,org_count?,days?,dates?,status_override?}` (admin)
 - Kaikki palauttavat myös `org_count`, `days_manual` ja `days_effective` (`event_metrics`, §3.7)
 
 **Kirjaukset** (loki). Jokainen leimataan aktiiviseen tapahtumaan (event_id) ja käyttäjään.
-- `POST /api/movements/add       {item_id, quantity, note?, sponsored?}` (sponsored = lahjoitus, §3.8)
-- `POST /api/movements/deploy    {item_id, location_id, quantity, note?}`  (vienti; vaatii returnable)
+- `POST /api/movements/add       {item_id, quantity, sponsored, note?}` (sponsored pakollinen, §3.8)
+- `POST /api/movements/deploy    {item_id, location_id, quantity, note?, allow_negative?}`  (vienti; vaatii returnable)
 - `POST /api/movements/return    {item_id, location_id, quantity, note?}`  (palautus; vaatii returnable)
-- `POST /api/movements/consume   {item_id, quantity, location_id?, note?}` (kulutus)
-- `POST /api/movements/inventory {item_id, counted, note?}`                (inventointi; laskee deltan)
+- `POST /api/movements/consume   {item_id, quantity, location_id?, note?, allow_negative?}` (kulutus)
+- `POST /api/movements/remove    {item_id, quantity, reason, location_id?, note?, allow_negative?}` (poisto)
+- `POST /api/movements/inventory {item_id, counted, confirm?, note?}` (laskenta; vastaus `{status, expected, counted}`)
 - `GET  /api/movements?event_id=&item_id=&type=&location_id=&from=&to=&limit=&offset=` → loki, uusin ensin
-- `POST /api/movements/:id/void` → merkitsee rivin `voided=true` (poistaa sen vaikutuksen saldosta)
+- `POST /api/movements/:id/void` → merkitsee rivin `voided=true` (oma kirjaus tai admin, muuten 403;
+  tallentaa perujan ja ajan)
 
-**Historiatuonti** (§3.9). Poikkeus yllä olevaan: rivit kirjataan annettuun tapahtumaan ja
+**Historiatuonti** (§3.9, admin). Poikkeus yllä olevaan: rivit kirjataan annettuun tapahtumaan ja
 annetulle päivälle, ei aktiiviseen tapahtumaan eikä nykyhetkeen.
 - `POST /api/movements/import {event_id, balance_with_additions, rows:[{item_id,date,quantity,type?,note?}]}`
   → `{batch, rows, balancing, inserted, event}`; 409 jos jokin saldo jäisi negatiiviseksi
@@ -526,16 +595,19 @@ annetulle päivälle, ei aktiiviseen tapahtumaan eikä nykyhetkeen.
   tapahtumakohtainen erittely aikajärjestyksessä (kertymä)
 
 **Validointi:** `deploy`/`return` vain kun `returnable=true` (muuten 400). `vienti`,
-`kulutus` eivät saa viedä varastosaldoa negatiiviseksi (409). `return` ei saa palauttaa
+`kulutus` ja `poisto` vievät saldon miinukselle vain `allow_negative`-lipulla (muuten 409). `return` ei saa palauttaa
 enempää kuin sijainnissa on ulkona (409).
 
 ## 9. Autentikointi & tietoturva
 
 - Käyttäjätunnus + salasana (bcrypt cost ≥ 12). JWT httpOnly-cookiessa (30 pv).
-- **Flat-oikeudet:** kaikki kirjautuneet saavat kirjata ja korjata (void) kenen tahansa
-  kirjauksia. Audit-loki (`user_id` joka rivissä) antaa jäljitettävyyden.
-- **Admin** lisäksi: käyttäjähallinta.
-- Julkinen näkyvyys: cookie `Secure`+`SameSite=Lax`, login-rate limit (5/15min/IP), ei
+- **Kaikki kirjautuneet** saavat kirjata, perua omat kirjauksensa, tehdä tarkastuksia ja
+  lisätä sijainteja ja säilytyspaikkoja. Jokaisella on oma tili, joten loki kertoo tekijän.
+- **Admin** lisäksi: käyttäjät, tapahtumat, historiatuonti, muiden kirjausten peruminen
+  sekä sijaintien ja säilytyspaikkojen poistaminen käytöstä.
+- Tilin poistaminen käytöstä estää uuden kirjautumisen, mutta avoin istunto on voimassa
+  enintään 30 päivää (hyväksytty rajaus).
+- Julkinen näkyvyys: cookie `Secure`+`SameSite=Lax`, login-rate limit (5 epäonnistunutta/15min/IP), ei
   julkista rekisteröitymistä, `helmet`, http→https. Postgres vain sisäverkossa (ei porttia
   ulos). Kaikki `/api/*` (paitsi login) vaatii cookien.
 
@@ -544,19 +616,19 @@ enempää kuin sijainnissa on ulkona (409).
 Mobile-first, isot napit, suomeksi. Alapalkki: Etusivu / Inventaario / Kirjaa / Raportit.
 
 1. **Kirjautuminen.**
-2. **Etusivu:** aktiivinen tapahtuma + pikanapit (Lisää / Vie / Palauta / Kuluta /
-   Inventoi).
+2. **Etusivu:** aktiivinen tapahtuma, isot napit Käytä ja Laske, yötarkastuksen tila,
+   Tarkista saldo -lista, loppumassa ja loppu olevat tuotteet sekä viimeisimmät kirjaukset,
+   joista omat voi perua. Ei linkkilistaa muihin näkymiin.
 3. **Inventaario:** tuotelista varastosaldoineen ja pikkukuvineen, välilehdet
    Ruoka/Tavara/Kalusteet, haku + viivakoodiskannaus (avaa tuotteen). Välilehti ja haku
    ovat osoitteessa (`?cat=&q=`), joten tuotteesta palataan siihen näkymään josta lähdettiin.
    Tuotenäkymä: varastosaldo, kuva (ota/vaihda/poista, napautus suurentaa), viivakoodit
    (lisää/poista), montako ulkona (palautuvat, per sijainti), historia, muokkaa/arkistoi.
-4. **Kirjaa (nopea vuo):** valitse tuote (lista näyttää pikkukuvat; haun rinnalla
-   viivakoodiskannaus, §3.10) → toiminto → määrä (+ sijainti kun vienti/palautus) →
-   vahvista. Muistaa viimeksi käytetyn sijainnin oletuksena.
+4. **Kirjaa (nopea vuo):** valitse toiminto (ei oletusta) → tuote (lista näyttää
+   pikkukuvat; haun rinnalla viivakoodiskannaus, §3.10) → määrä ja toiminnon lisätiedot →
+   vahvista. Viimeksi käytetty sijainti esitäyttyy vain vientiin ja palautukseen.
 5. **Sijainnit:** listaa/luo/piilota sijainteja.
-6. **Tapahtumat:** luo, aseta aktiiviseksi, sulje. Orgien määrän ja keston voi syöttää
-   luonnin yhteydessä tai muokata jälkikäteen paikan päällä (§3.7).
+6. **Tapahtumat:** päivämäärät ja orgien määrä; admin voi avata tai sulkea käsin (§3.5).
 7. **Raportit:** tapahtumavalinta → yhteenveto per tuote + päiväkohtainen kulutus; näyttää
    sekä laskentayksikön että painon. Vienti CSV:nä.
 8. **Tuoteryhmät:** ryhmien luonti (nimi + perusyksikkö), jäsentuotteiden listaus
@@ -570,19 +642,21 @@ Mobile-first, isot napit, suomeksi. Alapalkki: Etusivu / Inventaario / Kirjaa / 
     määrä) → esikatselu, joka kertoo mitkä rivit eivät kelpaa ja miksi → tuonti. Aiemmat
     tuonnit listataan ja kukin voidaan perua kokonaan.
 11. **Käyttäjät** (admin).
+12. **Tarkastus:** yötarkastus ja purkuinventaario (§3.12).
+13. **Säilytyspaikat:** paikat ja niiden tuotteet.
 
-UX: negatiivista saldoa ei sallita — selkeä virhe. Määrät sallivat desimaalit. Inventointi
-näyttää nykysaldon esitäytettynä, käyttäjä korjaa lasketun luvun.
+UX: miinussaldosta varoitetaan ennen tallennusta. Määrät sallivat desimaalit. Laskenta ei
+näytä saldoa ennen kuin luku on syötetty (§3.2).
 
 ## 11. Raportit
 
 Kaikki raportit ovat lokin (`movements`) suodatusta ja summausta. Päiväryhmittely käyttää
-aikavyöhykettä **Europe/Helsinki**: `date(created_at AT TIME ZONE 'Europe/Helsinki')`.
+**cateringpäivää** (vaihtuu klo 06 Helsingin aikaa): `catering_day(created_at)`.
 Vain `voided = FALSE` rivit lasketaan.
 
 **Kulutus per tuote per päivä** — ydinraportti. Esim. "päivänä X Leivän kulutus 12 pkt":
 ```sql
-SELECT date(m.created_at AT TIME ZONE 'Europe/Helsinki') AS pvm,
+SELECT catering_day(m.created_at) AS pvm,
        i.name, i.unit, i.pack_size, i.pack_unit,
        SUM(m.quantity) AS maara_unit,
        SUM(m.quantity) * i.pack_size AS maara_sekundaari
@@ -595,7 +669,7 @@ ORDER BY pvm, i.name;
 → näytetään "12 pkt (2,0 kg)". Sama kaava ilman `event_id`-ehtoa antaa koko historian.
 
 **Tapahtuman yhteenveto** (`GET /api/events/:id/report`): per tuote lisätty (Σ lisays),
-kulutettu (Σ kulutus), ulkona nyt (location_stock summa), varastosaldo nyt. `group_by=day`
+käytetty (Σ kulutus), poistettu syittäin (Σ poisto), ulkona nyt (location_stock summa), varastosaldo nyt. `group_by=day`
 lisää päiväkohtaisen kulutuserittelyn yllä olevalla kaavalla.
 
 **Kulutusennuste** (`POST /api/reports/forecast`, §3.7): kulutus summataan per tuote per
@@ -659,9 +733,10 @@ mallinnusta, ei automaattista tilausten lähetystä.
 3. **Lisäys** kasvattaa varastosaldoa; **kulutus** pienentää; saldo lasketaan lokista.
 4. **Palautuva** tuote: vienti sijaintiin pienentää varastoa ja kasvattaa sijainnin saldoa;
    palautus palauttaa. Kuluvaa tuotetta ei voi viedä (400).
-5. Varastosaldoa ei voi viedä negatiiviseksi viennillä/kulutuksella (409).
-6. **Inventointi:** annettu laskettu luku korjaa varastosaldon täsmälleen siihen; erotus
-   näkyy lokissa (`quantity`=delta, `counted`=laskettu).
+5. Varastosaldon voi viedä miinukselle vain varoituksen jälkeen; tuote ilmestyy silloin
+   Tarkista saldo -listalle.
+6. **Laske:** annettu luku korjaa varastosaldon täsmälleen siihen. Kuluvan tuotteen vaje
+   näkyy käyttönä, muu ero saldokorjauksena. Suuri ero pitää vahvistaa.
 7. Väärän kirjauksen voi korjata `void`illa: saldo palautuu, molemmat näkyvät lokissa.
 8. **Raportti** antaa tapahtuma- ja päiväkohtaisen kulutuksen per tuote sekä laskenta-
    yksikössä että painossa (esim. "12 pkt (2,0 kg)").
@@ -685,6 +760,10 @@ mallinnusta, ei automaattista tilausten lähetystä.
     tapahtumaa on valittu pohjaksi, ennuste antaa per tuote arvioidun tarpeen, varasto-
     saldon ja ostettavan määrän molemmilla laskentatavoilla. Tapahtuma jolta puuttuu
     orgimäärä jätetään laskennasta pois ja siitä huomautetaan.
+16. **Tarkastus:** kahden paikan tuotteen saldo korjautuu vasta kun molemmat on laskettu, ja
+    kaksi samanaikaista laskijaa päätyy samaan tarkastukseen.
+17. **Tapahtuma** aktivoituu alkupäivänä klo 06 ja sulkeutuu loppupäivän jälkeen ilman
+    kenenkään toimia.
 
 ## 16. Lukitut oletukset (toteuta näin)
 
@@ -692,7 +771,9 @@ mallinnusta, ei automaattista tilausten lähetystä.
 - Palautuva vs. kuluva on **tuotteen** ominaisuus (`returnable`), valitaan tuotetta
   luodessa.
 - Kulutus poistaa pysyvästi; sijainti on kulutuksessa vain valinnainen raporttimerkintä.
-- Inventointi on vapaaehtoinen toiminto milloin vain, ei pakollinen portti.
+- Laskenta on vapaaehtoinen toiminto milloin vain, ei pakollinen portti.
+- Säilytyspaikoilla ei ole omia saldoja eikä siirtoja kirjata.
+- Luvattuja sponsorituotteita eikä euroja seurata.
 - Yksi varasto, yksi aktiivinen tapahtuma kerrallaan. Varastosaldo jatkuu tapahtumien yli.
 - Kertaluontoinen tuote (esim. sponsorituote) hoidetaan arkistoimalla, ei erillismekanismilla.
-- Päiväryhmittely aikavyöhykkeellä Europe/Helsinki.
+- Cateringpäivä vaihtuu klo 06 Europe/Helsinki-ajassa.

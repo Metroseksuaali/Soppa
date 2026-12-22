@@ -19,6 +19,8 @@ stockRouter.get(
     const { rows } = await query(
       `SELECT i.id AS item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit,
               i.returnable, i.archived,
+              EXISTS (SELECT 1 FROM movements m WHERE m.item_id = i.id AND m.voided = FALSE
+                        AND m.event_id = active_event_id()) AS in_event,
               COALESCE(vs.qty, 0) AS stock,
               CASE WHEN i.pack_size IS NOT NULL THEN COALESCE(vs.qty, 0) * i.pack_size END AS stock_secondary
        FROM items i

@@ -16,12 +16,15 @@ import { RunwayPage } from './pages/Runway';
 import { ImportPage } from './pages/Import';
 import { GroupsPage } from './pages/Groups';
 import { UsersPage } from './pages/Users';
+import { PlacesPage } from './pages/Places';
+import { CheckPage } from './pages/Check';
 
-function Protected({ children }: { children: JSX.Element }) {
+function Protected({ children, admin }: { children: JSX.Element; admin?: boolean }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/kirjaudu" state={{ from: location }} replace />;
+  if (admin && !user.is_admin) return <Navigate to="/" replace />;
   return <Layout>{children}</Layout>;
 }
 
@@ -39,7 +42,9 @@ export default function App() {
       <Route path="/raportit" element={<Protected><ReportsPage /></Protected>} />
       <Route path="/riittavyys" element={<Protected><RunwayPage /></Protected>} />
       <Route path="/ennuste" element={<Protected><ForecastPage /></Protected>} />
-      <Route path="/tuonti" element={<Protected><ImportPage /></Protected>} />
+      <Route path="/tarkastus" element={<Protected><CheckPage /></Protected>} />
+      <Route path="/sailytyspaikat" element={<Protected><PlacesPage /></Protected>} />
+      <Route path="/tuonti" element={<Protected admin><ImportPage /></Protected>} />
       <Route path="/tuoteryhmat" element={<Protected><GroupsPage /></Protected>} />
       <Route path="/kayttajat" element={<Protected><UsersPage /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />

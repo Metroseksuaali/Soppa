@@ -113,9 +113,9 @@ alapalkki ei peitä viimeistä riviä.
 
 **Peukalon ulottuvuus.** Puhelimessa sivun ylälaita on hankalin kohta yhdellä kädellä
 käytettäessä, joten toistuvat toiminnot kuuluvat alalaitaan. Kirjaaminen tavoitetaan
-alapalkin **Kirjaa**-välilehdestä, ja itse sivu alkaa toiminnon valinnalla — siksi
-etusivulla ei ole erillisiä pikatoimintolaattoja. Yksi tapa valita kirjaustyyppi riittää;
-kaksi rinnakkaista tapaa teki navigaatiosta arvailua.
+alapalkin **Kirjaa**-välilehdestä, ja itse sivu alkaa toiminnon valinnalla ilman oletusta.
+Etusivulla on pikanapit vain kahdelle yleisimmälle, **Käytä** ja **Laske**. Muita
+toimintoja tai navigointilinkkejä ei toisteta siellä: ne ovat Kirjaa-sivulla ja Valikossa.
 
 Jos joskus siirrät osion järjestystä `order`-luokilla, säiliön pitää käyttää
 `flex flex-col gap-*` eikä `space-y-*`: `space-y` ripustaa marginaalit DOM-järjestykseen,
@@ -170,11 +170,11 @@ teksti/ikoni) — älä kirjoita näitä luokkia käsin uudelleen:
 | `palautus` | indigo | Tulee sijainnista takaisin |
 | `kulutus` | rose | Poistuu pysyvästi |
 | `inventointi` | amber | Korjaa saldon, vaatii huomiota |
+| `poisto` | red | Menetetty ilman käyttöä |
 
 Muut merkitykset: **punainen** = virhe tai negatiivinen saldo, **keltainen** = huomio joka
 ei estä työtä (esim. "ei aktiivista tapahtumaa"), **emerald** = onnistuminen ("tallennettu").
-Neutraali `bg-surface-2` on navigointiin, ei tilaan — siksi etusivun Varasto-laatta on
-harmaa, vaikka kirjauslaatat ovat värillisiä.
+Neutraali `bg-surface-2` on navigointiin, ei tilaan.
 
 Yksi väri = yksi merkitys, myös käsittelytavan tasolla. Jos sama asia (esim. "palautuva")
 näkyy kahdessa näkymässä, sen pitää käyttää **samaa luokkaparia** molemmissa — ei kertaa

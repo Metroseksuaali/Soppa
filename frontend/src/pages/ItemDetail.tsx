@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, Barcode, ItemDetail, ItemGroup } from '../api';
+import { useAuth } from '../auth';
+import { api, Barcode, ItemDetail, ItemGroup, StoragePlace } from '../api';
 import { Spinner, ErrorMsg, Modal, CategoryChip } from '../components/ui';
 import { ItemPhoto } from '../components/ItemPhoto';
 import { ScanButton } from '../components/BarcodeScanner';
@@ -13,6 +14,7 @@ export function ItemDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [showEdit, setShowEdit] = useState(false);
   const location = useLocation();
   // Tuotesivulle tullaan kolmesta paikasta: inventaariolistauksesta, etusivun
@@ -104,6 +106,16 @@ export function ItemDetailPage() {
           </div>
         </div>
 
+        {data.stock < 0 && (
+          <p className="mt-2 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">
+            <Link className="font-semibold underline" to={`/kirjaa?action=inventointi&item=${data.id}`}>
+              {t.home.checkStock}
+            </Link>
+            {' · '}
+            {t.home.checkStockHint}
+          </p>
+        )}
+
         {data.note && <p className="mt-3 text-sm text-fg-muted">{data.note}</p>}
 
         <div className="mt-4 flex gap-2">
@@ -128,6 +140,8 @@ export function ItemDetailPage() {
         hasPhoto={data.has_photo}
         photoUpdatedAt={data.photo_updated_at}
       />
+
+      <PlacesCard itemId={data.id} />
 
       <BarcodeCard itemId={data.id} barcodes={data.barcodes ?? []} />
 
@@ -155,29 +169,35 @@ export function ItemDetailPage() {
                 <div className="min-w-0">
                   <div className="font-medium text-sm">
                     {t.movementTypes[m.type]}
+                    {m.reason && <span className="text-fg-subtle"> · {t.removeReasons[m.reason]}</span>}
                     {m.location_name && <span className="text-fg-subtle"> · {m.location_name}</span>}
                     {m.sponsored && (
                       <span className="chip bg-violet-500/10 text-violet-700 dark:text-violet-300 ml-2">
                         {t.forecast.sponsoredTag}
                       </span>
                     )}
-                    {m.voided && <span className="text-red-500 dark:text-red-400 ml-1">{t.item.voided}</span>}
+                    {m.check_id && <span className="chip bg-surface-2 text-fg-muted ml-2">{t.item.fromCheck}</span>}
+                    {m.voided && (
+                      <span className="text-red-500 dark:text-red-400 ml-1">
+                        {m.voided_by_name ? t.item.voidedBy(m.voided_by_name, fmtDateTime(m.voided_at!)) : t.item.voided}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-fg-subtle nums">
                     {fmtDateTime(m.created_at)} · {m.user_name}
                     {m.event_name && ` · ${m.event_name}`}
                   </div>
-                  {m.type === 'inventointi' && m.counted != null && (
-                    <div className="text-xs text-fg-muted nums">{t.item.counted(`${fmtNum(m.counted)} ${m.unit}`)}</div>
+                  {m.counted != null && (
+                    <div className="text-xs text-fg-muted nums">{t.item.counted(`${fmtNum(m.counted)} ${data.unit}`)}</div>
                   )}
                   {m.note && <div className="text-xs text-fg-muted italic">{m.note}</div>}
                 </div>
                 <div className="text-right shrink-0">
                   <div className="font-semibold text-sm nums">
-                    {typeSign(m.type)}
-                    {fmtNum(Math.abs(m.quantity))} {m.unit}
+                    {typeSign(m.type, m.quantity)}
+                    {fmtNum(Math.abs(m.quantity))} {data.unit}
                   </div>
-                  {!m.voided && (
+                  {!m.voided && (user?.is_admin || m.user_id === user?.id) && (
                     <button
                       className="text-xs text-red-500 dark:text-red-400 mt-1"
                       onClick={() => {
@@ -195,6 +215,54 @@ export function ItemDetailPage() {
       </div>
 
       <EditItemModal open={showEdit} onClose={() => setShowEdit(false)} item={data} />
+    </div>
+  );
+}
+
+// Missä tuotetta säilytetään. Monta paikkaa sallittu; napautus lisää tai poistaa.
+function PlacesCard({ itemId }: { itemId: number }) {
+  const qc = useQueryClient();
+  const { data: places } = useQuery({
+    queryKey: ['places'],
+    queryFn: () => api.get<StoragePlace[]>('/places'),
+  });
+  const toggle = useMutation({
+    mutationFn: ({ id, on }: { id: number; on: boolean }) =>
+      on ? api.put(`/places/${id}/items/${itemId}`) : api.del(`/places/${id}/items/${itemId}`),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['places'] });
+      qc.invalidateQueries({ queryKey: ['check'] });
+    },
+  });
+
+  return (
+    <div className="card p-4">
+      <h2 className="font-semibold mb-2">{t.places.title}</h2>
+      <div className="flex flex-wrap gap-2">
+        {places?.map((p) => {
+          const on = p.item_ids.includes(itemId);
+          return (
+            <button
+              key={p.id}
+              aria-pressed={on}
+              disabled={toggle.isPending}
+              onClick={() => toggle.mutate({ id: p.id, on: !on })}
+              className={`min-h-touch rounded-lg px-3 text-sm font-medium border transition-colors ${
+                on ? 'bg-brand text-brand-fg border-brand' : 'bg-surface text-fg-muted border-line-strong hover:text-fg'
+              }`}
+            >
+              {p.name}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-fg-subtle mt-2">
+        {places?.length === 0 ? t.places.empty : t.places.itemHint}{' '}
+        <Link to="/sailytyspaikat" className="text-brand-ink font-medium">
+          {t.places.manage}
+        </Link>
+      </p>
+      {toggle.error && <ErrorMsg error={toggle.error} />}
     </div>
   );
 }

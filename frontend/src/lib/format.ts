@@ -1,3 +1,6 @@
+import { CountResponse } from '../api';
+import { t } from '../i18n';
+
 // Numeroiden ja kaksoisyksikön muotoilu suomeksi.
 
 // Jäsennä käyttäjän syöttämä luku: poista välilyönnit (myös sitovat) tuhaterottimina
@@ -67,8 +70,19 @@ export function fmtDate(iso: string): string {
 }
 
 // Etumerkki lokinäkymään.
-export function typeSign(type: string): '+' | '−' | '' {
+export function typeSign(type: string, quantity = 0): '+' | '−' | '' {
   if (type === 'lisays' || type === 'palautus') return '+';
-  if (type === 'vienti' || type === 'kulutus') return '−';
+  if (type === 'vienti' || type === 'kulutus' || type === 'poisto') return '−';
+  // Laskennan korjaus voi olla kumpaan suuntaan tahansa.
+  if (type === 'inventointi' && quantity !== 0) return quantity > 0 ? '+' : '−';
   return '';
+}
+
+// Laskennan tulos yhtenä rivinä: täsmäsikö luku vai paljonko saldoa korjattiin.
+export function countSummary(r: CountResponse, unit: string): string {
+  if (r.status === 'partial') return t.count.partial;
+  const diff = (r.counted ?? 0) - (r.expected ?? 0);
+  if (Math.abs(diff) < 0.0005) return t.count.match;
+  if (r.status === 'missing') return t.count.missing(`${fmtNum(-diff)} ${unit}`);
+  return t.count.corrected(`${fmtNum(r.expected)} ${unit}`, `${diff > 0 ? '+' : '−'}${fmtNum(Math.abs(diff))}`);
 }

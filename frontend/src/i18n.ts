@@ -23,6 +23,8 @@ export const t = {
     importData: 'Historiatuonti',
     groups: 'Tuoteryhmät',
     locations: 'Sijainnit',
+    check: 'Tarkastus',
+    places: 'Säilytyspaikat',
     events: 'Tapahtumat',
     users: 'Käyttäjät',
     // Sivupalkin ryhmäotsikot. Ensimmäinen ryhmä (perusnavigaatio) on
@@ -60,6 +62,8 @@ export const t = {
     returnable: 'Palautuva',
     consumable: 'Kuluva',
     stock: 'Varastosaldo',
+    remove: 'Poista',
+    cateringDay: 'Cateringpäivä vaihtuu klo 06: yöllä tehdyt kirjaukset kuuluvat edelliselle päivälle.',
   },
 
   // Kategoriat — täysi muoto (välilehdet, valinta, raportit)
@@ -76,13 +80,22 @@ export const t = {
     kaluste: 'Kaluste',
   } as Record<string, string>,
 
-  // Kirjaustyypit
+  // Kirjaustyypit lokissa. Sama verbi kuin toiminnoissa (log.actions): Käytä -> Käytetty.
   movementTypes: {
-    lisays: 'Lisäys',
-    vienti: 'Vienti',
-    palautus: 'Palautus',
-    kulutus: 'Kulutus',
-    inventointi: 'Inventointi',
+    lisays: 'Lisätty',
+    vienti: 'Viety',
+    palautus: 'Palautettu',
+    kulutus: 'Käytetty',
+    inventointi: 'Laskettu',
+    poisto: 'Poistettu',
+  } as Record<string, string>,
+
+  // Poiston syyt
+  removeReasons: {
+    lootti: 'Lootti',
+    rikkoontunut: 'Rikkoontunut',
+    kadonnut: 'Kadonnut',
+    pilaantunut: 'Pilaantunut',
   } as Record<string, string>,
 
   // Kirjautuminen
@@ -99,17 +112,19 @@ export const t = {
   home: {
     welcome: (name: string) => `Tervetuloa, ${name}`,
     activeEventTag: 'Aktiivinen tapahtuma',
-    noEventNotice: 'Ei aktiivista tapahtumaa. Kirjaukset tallentuvat ilman tapahtumaleimaa.',
-    setEvent: 'Aseta tapahtuma',
+    noEventNotice: 'Ei aktiivista tapahtumaa. Käyttöä voi kirjata vain tapahtuman aikana.',
+    setEvent: 'Aseta päivämäärät',
     outOfStock: 'Loppu varastosta',
+    checkStock: 'Tarkista saldo',
+    checkStockHint: 'Saldo on miinuksella: jokin kirjaus puuttuu. Laske tuote, niin saldo korjautuu.',
+    nightCheck: 'Yötarkastus',
+    nightCheckOpen: (done: number, total: number) => `Kesken: ${done}/${total} laskettu`,
+    nightCheckDone: (who: string) => `Tehty tältä päivältä (${who})`,
+    nightCheckTodo: 'Tältä päivältä tekemättä',
+    recent: 'Viimeisimmät kirjaukset',
+    noRecent: 'Ei kirjauksia.',
     runwayWarning: 'Loppumassa kesken tapahtuman',
     runwayAll: 'Katso kaikki',
-    locations: 'Sijainnit',
-    events: 'Tapahtumat',
-    forecast: 'Ennuste',
-    importData: 'Historiatuonti',
-    groups: 'Tuoteryhmät',
-    users: 'Käyttäjät',
   },
 
   // Inventaario-listaus
@@ -148,6 +163,8 @@ export const t = {
     history: 'Historia',
     noHistory: 'Ei kirjauksia.',
     voided: '(peruttu)',
+    voidedBy: (who: string, when: string) => `(peruttu: ${who} ${when})`,
+    fromCheck: 'Tarkastus',
     counted: (val: string) => `Laskettu: ${val}`,
     voidButton: 'Peru',
     voidConfirm: 'Perutaanko tämä kirjaus?',
@@ -213,9 +230,10 @@ export const t = {
       vienti: 'Vie',
       palautus: 'Palauta',
       kulutus: 'Käytä',
-      inventointi: 'Inventoi',
+      inventointi: 'Laske',
+      poisto: 'Poista',
     } as Record<string, string>,
-    done: (type: string, item: string) => `${type} kirjattu: ${item}`,
+    done: (type: string, item: string) => `${type}: ${item}`,
     // Toiminto valitaan ensin ja se näkyy koko ajan — vaiheiden numerot ovat
     // teksteissä, joten järjestystä ei voi vaihtaa koskematta näihin.
     step1Action: '1. Toiminto',
@@ -225,24 +243,96 @@ export const t = {
     noMatches: 'Ei osumia.',
     noReturnable: 'Ei palautuvia (vietäviä) tuotteita.',
     // Kerrotaan miksi lista on lyhyempi kuin inventaariossa.
-    onlyReturnableShown: 'Vie ja palauta koskevat vain palautuvia tuotteita, joten lista näyttää vain ne.',
+    onlyReturnableShown: 'Vie ja Palauta koskevat vain palautuvia tuotteita, joten lista näyttää vain ne.',
     // Kun valittu tuote ei kelpaa valitulle toiminnolle, sanotaan se — ennen
     // tämä vaihtoi toiminnon lisäykseksi käyttäjän huomaamatta.
     returnableOnlyBlocked: (action: string, item: string) =>
       `${action} ei sovi tuotteelle ${item}, koska se on kuluva. Valitse palautuva tuote tai toinen toiminto.`,
     returnableOnlyShort: 'Vain palautuville tuotteille',
     step3Counted: (unit: string) => `3. Laskettu määrä (${unit})`,
-    currentBalance: (val: string) => `Nykysaldo: ${val}`,
     step3Quantity: (unit: string) => `3. Määrä (${unit})`,
     location: 'Sijainti',
     locationOptional: ' (valinnainen)',
     noLocationOption: '— ei sijaintia —',
     chooseLocation: 'Valitse sijainti',
-    confirm: (type: string) => `Vahvista: ${type}`,
+    confirm: (action: string) => `Vahvista: ${action}`,
+    chooseAction: 'Valitse ensin, mitä teet.',
+    consumeNeedsEvent: 'Käytä on valittavissa vain tapahtuman aikana.',
+    negativeWarning: (after: string) =>
+      `Saldo ei riitä: kirjauksen jälkeen se olisi ${after}. Voit silti tallentaa, ja tuotteelle tulee "Tarkista saldo" -ilmoitus.`,
+    reason: 'Syy',
+    removeFrom: 'Mistä poistetaan',
+    fromStorage: 'Varastosta',
+    origin: 'Mistä tavara tuli',
+    bought: 'Ostettu',
+    fromSponsor: 'Sponsorilta',
+    countAllPlaces: (places: string) => `Laske kaikki paikat yhteen: ${places}.`,
+    countBlind: 'Saldo näytetään vasta, kun olet syöttänyt lasketun määrän.',
     chooseItemError: 'Valitse tuote',
-    sponsored: 'Sponsorilahjoitus',
-    sponsoredHint:
-      'Tästä erästä ei maksettu. Saldo kasvaa ja kulutus lasketaan ennusteeseen aivan kuten ostetusta tavarasta — merkintä kertoo vain, että tarve katettiin lahjoituksella.',
+  },
+
+  // Laskenta: tulos ja suuren eron vahvistus
+  count: {
+    confirmTitle: 'Tarkista luku',
+    confirmBody: (item: string) => `${item}: laskettu määrä poikkeaa paljon saldosta. Onhan kaikki varmasti laskettu?`,
+    counted: 'Laskettu',
+    expected: 'Saldo',
+    diff: 'Ero',
+    recount: 'Laske uudelleen',
+    saveIn: (s: number) => `Tallenna (${s})`,
+    match: 'Täsmää saldoon',
+    corrected: (expected: string, diff: string) => `Saldo oli ${expected}, ero ${diff}`,
+    partial: 'Tallessa. Saldo korjataan, kun tuotteen muutkin paikat on laskettu.',
+    missing: (qty: string) => `Puuttuu ${qty}. Merkitse syy Puuttuvat-kohdassa.`,
+  },
+
+  // Tarkastukset
+  check: {
+    title: 'Tarkastus',
+    kinds: { yo: 'Yötarkastus', purku: 'Purkuinventaario' } as Record<string, string>,
+    intro: {
+      yo: 'Laske kuluvat tuotteet säilytyspaikka kerrallaan. Usea voi laskea yhtä aikaa.',
+      purku: 'Palauta ensin tavarat sijainneista ja laske sitten kaikki, myös kalusteet. Lopuksi merkitään puuttuvat.',
+    } as Record<string, string>,
+    start: 'Aloita',
+    last: (when: string, who: string) => `Viimeksi ${when}, ${who}`,
+    day: (d: string) => `Cateringpäivä ${d}`,
+    progress: (done: number, total: number) => `${done}/${total} laskettu`,
+    noPlace: 'Ei säilytyspaikkaa',
+    noPlaceHint: 'Valitse tuotteille paikka Säilytyspaikat-sivulla, niin ne löytyvät oikealta listalta.',
+    empty: 'Ei laskettavia tuotteita.',
+    stepLocations: '1. Palauta sijainneista',
+    stepCount: '2. Laske säilytyspaikat',
+    stepMissing: '3. Puuttuvat',
+    allReturned: 'Kaikki sijainnit on tyhjennetty.',
+    noMissing: 'Mitään ei puutu tähän mennessä lasketuista.',
+    missingHint: 'Merkitse syy vasta, kun tavaraa ei enää löydy.',
+    missingAt: (loc: string) => `Yhä sijainnissa ${loc}`,
+    missingStorage: 'Puuttuu varastosta',
+    missingConfirm: (qty: string, item: string, reason: string) => `${item}, ${qty}: merkitäänkö syyksi ${reason}?`,
+    assign: 'Vastuuhenkilö',
+    unassigned: 'Ei vastuuhenkilöä',
+    complete: 'Päätä tarkastus',
+    completeConfirm: (n: number) =>
+      n > 0 ? `${n} kohtaa on laskematta. Niiden saldo ei muutu. Päätetäänkö tarkastus?` : 'Päätetäänkö tarkastus?',
+    missingLeft: (n: number) => `Lisäksi ${n} puuttuvaa tuotetta on ilman syytä.`,
+    otherPlaces: (n: number) => (n === 1 ? 'Myös yhdessä muussa paikassa' : `Myös ${n} muussa paikassa`),
+    quantity: (item: string) => `Määrä: ${item}`,
+    showAll: 'Näytä kaikki',
+  },
+
+  // Säilytyspaikat
+  places: {
+    title: 'Säilytyspaikat',
+    intro:
+      'Missä tuotteita pidetään, esim. Kylmiö tai Jääkaappi. Tarkastus tehdään paikka kerrallaan. Tuote voi olla monessa paikassa, eikä siirtoja niiden välillä kirjata.',
+    newPlaceholder: 'Uuden paikan nimi',
+    items: (n: number) => (n === 1 ? '1 tuote' : `${n} tuotetta`),
+    removeConfirm: (name: string, n: number) =>
+      n > 0 ? `Poistetaanko ${name}? ${n} tuotetta irrotetaan siitä.` : `Poistetaanko ${name}?`,
+    empty: 'Ei säilytyspaikkoja.',
+    itemHint: 'Valitse kaikki paikat, joissa tuotetta on.',
+    manage: 'Hallitse paikkoja',
   },
 
   // Sijainnit
@@ -269,10 +359,10 @@ export const t = {
     returning: 'Palautetaan…',
     returned: (n: number) => (n === 1 ? '1 tuote palautettu varastoon' : `${n} tuotetta palautettu varastoon`),
     partialFailed: (n: number, reason: string) => `${n} epäonnistui: ${reason}`,
-    consumedHere: 'Kulutettu täällä',
+    consumedHere: 'Käytetty täällä',
     consumedInEvent: (name: string) => `Tapahtumassa ${name}`,
     consumedAllTime: 'Kaikki kirjaukset (ei aktiivista tapahtumaa)',
-    consumedEmpty: 'Ei kulutuskirjauksia tähän sijaintiin.',
+    consumedEmpty: 'Ei käyttökirjauksia tähän sijaintiin.',
   },
 
   // Tapahtumat
@@ -280,11 +370,20 @@ export const t = {
     title: 'Tapahtumat',
     newPlaceholder: 'Uuden tapahtuman nimi',
     activeTag: 'Aktiivinen',
-    startedAt: (when: string) => `Alkoi ${when}`,
-    notStarted: 'Ei aloitettu',
-    endedAt: (when: string) => `Päättyi ${when}`,
+    dates: (from: string, to: string) => `${from}–${to}`,
+    opens: (d: string) => `avataan ${d}`,
+    noDates: 'Päivämääriä ei ole asetettu',
+    startsOn: 'Alkaa (rakennus)',
+    opensOn: 'Avataan',
+    endsOn: 'Loppuu (purku)',
+    datesHint:
+      'Tapahtuma on aktiivinen alkupäivästä loppupäivään, rakennus ja purku mukaan lukien. Päivä vaihtuu klo 06.',
+    manualOpen: 'Avattu käsin',
+    manualClosed: 'Suljettu käsin',
+    followDates: 'Seuraa päivämääriä',
+    closeConfirm: (name: string) => `Suljetaanko ${name}? Käyttöä ei voi sen jälkeen kirjata.`,
     report: 'Raportti',
-    activate: 'Aseta aktiiviseksi',
+    activate: 'Avaa heti',
     close: 'Sulje tapahtuma',
     // Ennustelaskennan mitat
     orgCount: 'Orgeja',
@@ -293,11 +392,7 @@ export const t = {
     days: 'Kestoa (pv)',
     daysShort: (n: number) => `${n} pv`,
     daysAuto: ' (arvio)',
-    metricsHint: 'Orgien määrä ja kesto tarkentavat kulutusennustetta.',
-    metricsSaved: 'Tallennettu',
-    editMetrics: 'Muokkaa mittoja',
-    newOrgPlaceholder: 'Orgeja',
-    newDaysPlaceholder: 'Kesto (pv)',
+    edit: 'Muokkaa tietoja',
   },
 
   // Tuoteryhmät
@@ -353,22 +448,24 @@ export const t = {
     item: 'Tuote',
     addedSponsored: 'Tästä sponsorilta',
     sponsoredPart: (qty: string) => `sponsorilta ${qty}`,
-    consumed: 'Kulutettu',
+    consumed: 'Käytetty',
+    removed: 'Poistettu',
     outNow: 'Ulkona nyt',
     stockNow: 'Varastosaldo',
-    perDay: 'Päiväkohtainen kulutus',
+    perDay: 'Käytetty päivittäin',
     fileName: 'raportti',
     csv: {
       item: 'Tuote',
       category: 'Kategoria',
       added: 'Lisätty',
-      consumed: 'Kulutettu',
+      consumed: 'Käytetty',
+      removed: 'Poistettu',
       outNow: 'Ulkona nyt',
       stock: 'Varastosaldo',
       unit: 'Yksikkö',
       weight: 'Paino/sek.',
       day: 'Päivä',
-      consumption: 'Kulutus',
+      consumption: 'Käytetty',
       weightPlain: 'Paino',
     },
   },
@@ -423,12 +520,14 @@ export const t = {
 
     // Tyhjät ja puutteelliset tilat
     noConsumption:
-      'Tässä tapahtumassa ei ole vielä kulutuskirjauksia. Riittävyys lasketaan heti kun ensimmäinen kulutus on kirjattu.',
+      'Tässä tapahtumassa ei ole vielä käyttökirjauksia. Riittävyys lasketaan heti, kun ensimmäinen käyttö on kirjattu.',
     noDuration:
-      'Tapahtumalle ei ole asetettu kestoa, joten jäljellä olevia päiviä ei tiedetä. Riittoisuus näkyy päivinä, mutta ei arviota riittääkö se loppuun asti.',
-    setDuration: 'Aseta kesto',
-    noStart: 'Tapahtumaa ei ole vielä aktivoitu, joten kuluneita päiviä ei tiedetä.',
-    eventOver: 'Tapahtuman suunniteltu kesto on täynnä — jäljellä olevia päiviä ei ole.',
+      'Tapahtumalle ei ole asetettu loppupäivää, joten jäljellä olevia päiviä ei tiedetä. Riittoisuus näkyy päivinä, mutta ei arviota riittääkö se loppuun asti.',
+    setDuration: 'Aseta päivät',
+    beforeOpening: (d: string) =>
+      `Tapahtuma avataan ${d}. Rakennuspäivinä kuluu vähemmän, joten "riittää"-arvio annetaan vasta avauksen jälkeen.`,
+    buildOnly: 'vain rakennuspäiviltä',
+    eventOver: 'Tapahtuman viimeinen päivä on jo menossa tai ohi — jäljellä olevia päiviä ei ole.',
   },
 
   // Historiatuonti

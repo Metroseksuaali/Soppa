@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, EventRow } from '../api';
 import { useAuth } from '../auth';
-import { Home, Package, Pencil, BarChart3, TrendingUp, Gauge, Upload, Layers, MapPin, Calendar, Users, Sun, Moon, LogOut, MoreHorizontal, ChevronRight } from 'lucide-react';
+import { Home, Package, Pencil, BarChart3, TrendingUp, Gauge, Upload, Layers, MapPin, Calendar, ClipboardCheck, Refrigerator, Users, Sun, Moon, LogOut, MoreHorizontal, ChevronRight } from 'lucide-react';
 import { t } from '../i18n';
 import { PotLogo } from './PotLogo';
 
@@ -20,12 +20,14 @@ const NAV = {
   inventory: { to: '/inventaario', label: t.nav.inventory, icon: Package, end: false },
   log: { to: '/kirjaa', label: t.nav.log, icon: Pencil, end: false },
   locations: { to: '/sijainnit', label: t.nav.locations, icon: MapPin, end: false },
+  check: { to: '/tarkastus', label: t.nav.check, icon: ClipboardCheck, end: false },
+  places: { to: '/sailytyspaikat', label: t.nav.places, icon: Refrigerator, end: false },
   reports: { to: '/raportit', label: t.nav.reports, icon: BarChart3, end: false },
   runway: { to: '/riittavyys', label: t.nav.runway, icon: Gauge, end: false },
   forecast: { to: '/ennuste', label: t.nav.forecast, icon: TrendingUp, end: false },
   events: { to: '/tapahtumat', label: t.nav.events, icon: Calendar, end: false },
   groups: { to: '/tuoteryhmat', label: t.nav.groups, icon: Layers, end: false },
-  importData: { to: '/tuonti', label: t.nav.importData, icon: Upload, end: false },
+  importData: { to: '/tuonti', label: t.nav.importData, icon: Upload, end: false, adminOnly: true },
   users: { to: '/kayttajat', label: t.nav.users, icon: Users, end: false, adminOnly: true },
 } satisfies Record<string, NavItem>;
 
@@ -40,9 +42,9 @@ const bottomNav: NavItem[] = [NAV.home, NAV.log, NAV.inventory, NAV.locations];
 // alin lähinnä ennen tapahtumaa. Myös ryhmän sisällä järjestys on tiheyden
 // mukaan: tapahtuman aikana kirjataan useammin kuin selataan inventaariota.
 const sidebarGroups: { label?: string; items: NavItem[] }[] = [
-  { items: [NAV.home, NAV.log, NAV.inventory, NAV.locations] },
+  { items: [NAV.home, NAV.log, NAV.inventory, NAV.locations, NAV.check] },
   { label: t.nav.groupMonitoring, items: [NAV.reports, NAV.runway, NAV.forecast] },
-  { label: t.nav.groupManage, items: [NAV.events, NAV.groups, NAV.importData, NAV.users] },
+  { label: t.nav.groupManage, items: [NAV.events, NAV.places, NAV.groups, NAV.importData, NAV.users] },
 ];
 
 // Selaimen osoitepalkin väri seuraa teemaa (arvot: index.css --c-surface / --c-bg).

@@ -8,8 +8,8 @@ komponenttiluokat). Lue DESIGN.md ennen kuin kosket tyyleihin.
 ## Mikä tämä on
 
 Catering-tiimin varastonhallinta tapahtumiin (korvaa Google Sheets -seurannan). Mobile-first
-web-sovellus, suomenkielinen, kirjautumisen takana. Jokaiseen tapahtumaan luodaan oma tili,
-jonka admin määrittää etukäteen.
+web-sovellus, suomenkielinen, kirjautumisen takana. Admin luo jokaiselle tekijälle oman
+tilin ennen tapahtumaa, joten loki kertoo kuka teki mitä.
 
 **Ydinperiaate:** varastosaldoa **ei tallenneta lukuna** — se lasketaan aina liikeloki­sta
 (`movements`) etumerkillisenä summana. Jokainen muutos jättää jäljen (kuka, mitä, milloin,
@@ -43,7 +43,8 @@ backend/
     util.ts                asyncHandler, HttpError, errorHandler ({ error }-muoto)
     reports.ts             buildEventReport(), consumptionReport(), forecastReport(),
                            runwayReport(), totalsReport() — SQL-summauksia
-    routes/                auth, users, items, groups, locations, events, movements, reports(+stock)
+    stock.ts               Saldon luku ja lukitus + applyCount() (laskennan sääntö)
+    routes/                places, checks, auth, users, items, groups, locations, events, movements, reports(+stock)
   db/
     migrations/001_init.sql  Skeema + varasto_stock / location_stock -näkymät
     migrations/002_item_photos.sql  Tuotekuvat (item_photos)
@@ -51,6 +52,8 @@ backend/
     migrations/004_movement_import.sql Historiatuonnin erätunniste (movements.import_batch)
     migrations/005_item_groups.sql  Tuoteryhmät + sponsorimerkintä + item_group_factor
     migrations/006_item_barcodes.sql Viivakoodit (item_barcodes)
+    migrations/007_checks_and_places.sql Cateringpäivä, tapahtuman päivät, poisto,
+                             säilytyspaikat, tarkastukset
     seed.ts                  Idempotentti: admin-käyttäjä + Varasto-sijainti
 frontend/
   src/
@@ -67,6 +70,7 @@ frontend/
     lib/barcodeDecoder.ts  zxing-wasm-varalukija (dynaaminen lataus, itse tarjoiltu wasm)
     pages/                 Login, Home, Inventory, ItemDetail, Log, Locations, LocationDetail,
                            Events, Reports, Forecast (kulutusennuste), Runway (riittävyys),
+                           Check (yötarkastus + purku), Places (säilytyspaikat),
                            Import (historiatuonti), Groups (tuoteryhmät), Users
     lib/importParse.ts     Liitetyn taulukon jäsennys tuontiriveiksi (päivä, määrä, tuotenimi)
 scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh, dev.mjs (aja molemmat)
@@ -74,26 +78,41 @@ scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh, dev.mjs (
 
 ## Domain-malli (lue tämä ennen kuin kosket movements-logiikkaan)
 
-**Viisi kirjaustyyppiä** (`movements.type`), vaikutus varastosaldoon:
+**Kuusi kirjaustyyppiä** (`movements.type`), vaikutus varastosaldoon:
 
 | Tyyppi | Varasto | location_id | Rajoite |
 |--------|---------|-------------|---------|
 | `lisays` | + | – | – |
-| `vienti` | − | pakollinen (sijainti) | vain `returnable=true`; ei negatiiviseksi (409) |
+| `vienti` | − | pakollinen (sijainti) | vain `returnable=true`; miinukselle vain `allow_negative` (muuten 409) |
 | `palautus` | + | pakollinen (sijainti) | vain `returnable=true`; ei enempää kuin ulkona (409) |
-| `kulutus` | − | valinnainen | ei negatiiviseksi (409) |
+| `kulutus` | − | valinnainen | vain tapahtuman aikana (409); miinukselle vain `allow_negative` |
+| `poisto` | − (0 jos sijainnista) | valinnainen, vain palautuville | `reason` pakollinen; ei lasketa menekiksi |
 | `inventointi` | + delta | – | delta = counted − nykysaldo; `counted` talteen auditille |
 
 - **Palautuva vs. kuluva** on **tuotteen** ominaisuus (`items.returnable`), valitaan tuotetta
   luodessa — ei joka kirjauksessa. Palautuvia viedään/palautetaan sijainteihin; kuluvat
-  poistuvat pysyvästi kulutuksella. Rikkoutuneen astian voi vähentää kulutuksella.
+  poistuvat pysyvästi kulutuksella. Rikkoutunut, kadonnut, pilaantunut ja lootattu
+  tavara kirjataan `poisto`lla, ei kulutuksella — muuten ennuste kasvaa turhaan.
 - **Kaksoisyksikkö:** `unit` (laskentayksikkö) + valinnainen `pack_size` × `pack_unit`.
   Raportit näyttävät molemmat, esim. "12 pkt (2,0 kg)". Muotoilu: `fmtQty()` [lib/format.ts](frontend/src/lib/format.ts).
-- **Tapahtumat:** yksi aktiivinen kerrallaan (`events.active` unique-partial-index). Uudet
+- **Tapahtumat:** aktiivisuutta **ei tallenneta**. `active_event_id()` johtaa sen
+  päivistä (`starts_on`–`ends_on`) tai adminin ohituksesta (`status_override`). Älä lisää
+  `active`-saraketta takaisin. `starts_at`/`ends_at` ovat vanhoja, käyttämättömiä. Uudet
   kirjaukset leimataan aktiiviseen tapahtumaan backendissä. Varastosaldo **jatkuu**
-  tapahtumien yli (ei nollausta). Kertaluontoinen tuote hoidetaan **arkistoimalla**.
+  tapahtumien yli. Kertaluontoinen tuote hoidetaan **arkistoimalla**. [SPEC.md](SPEC.md) §3.5.
+- **Cateringpäivä vaihtuu klo 06.** Käytä aina SQL-funktiota `catering_day(ts)`, älä
+  `date(... AT TIME ZONE ...)`. DATE-sarakkeet luetaan merkkijonoina ([db.ts](backend/src/db.ts)).
+- **Laskenta:** sekä "Laske" että tarkastukset kulkevat `applyCount()`in kautta
+  ([stock.ts](backend/src/stock.ts)): kuluvan vaje on `kulutus`, muu ero `inventointi`.
+  Suuri ero (≥ 20 % ja ≥ 2) palauttaa `status: 'confirm'` tallentamatta. Älä palauta
+  saldoa tarkastuksen listassa — laskijan pitää laskea sokkona. [SPEC.md](SPEC.md) §3.2.
+- **Säilytyspaikka ≠ sijainti.** Paikka (`storage_places`) vain jakaa laskentalistan, eikä
+  sillä ole saldoa; sijainti (`locations`) on kohde johon palautuvia viedään.
+  Tarkastuksessa saldo korjataan vasta kun tuotteen kaikki paikat on laskettu.
+  [SPEC.md](SPEC.md) §3.12.
 - **Void:** virheellisen kirjauksen voi perua (`voided=true`). Rivi jää lokiin näkyviin mutta
-  poistuu saldolaskennasta. Kaikki saldo-SQL suodattaa `voided = FALSE`.
+  poistuu saldolaskennasta. Omat saa perua itse, muiden vain admin; peruja ja aika
+  tallentuvat. Kaikki saldo-SQL suodattaa `voided = FALSE`.
 - **Tuotekuva:** yksi valinnainen valokuva per tuote (`item_photos`), pelkkä tunnistamisen
   apu — ei vaikuta saldoon eikä raportteihin. **Kuvaa ei koskaan kutista backend**: selain
   pienentää sen ennen lähetystä ([lib/image.ts](frontend/src/lib/image.ts)) 1024 px /
@@ -106,7 +125,7 @@ scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh, dev.mjs (
   lokin suodatus. Palautus tehdään siitä samasta listasta rasti ruutuun, ja jokainen rastittu
   tuote kirjataan omana `POST /movements/return` -kutsunaan (normaalit rajoitteet pätevät).
 - **Kulutusennuste:** tapahtumaan kirjataan `org_count` (orgien määrä) ja valinnainen
-  `days`; `event_metrics`-näkymä päättelee puuttuvan keston (päivämääräväli → kulutus-
+  kesto (päivistä; `days` vain vanhoille); `event_metrics`-näkymä päättelee puuttuvan keston (päivämääräväli → kulutus-
   kirjausten päivät → 1). Ennuste = Σ kulutus / Σ orgit (tai Σ orgi-päivät) × suunniteltu
   koko; ostettava = arvio − varastosaldo. Vain `kulutus`-tyyppi lasketaan menekiksi, ja
   vain tapahtumat joilla on `org_count`. Ennuste ei kirjaa mitään — se on lokin luku.
@@ -116,8 +135,8 @@ scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh, dev.mjs (
   se on ennusteen tehtävä), ja verdikti johdetaan **havaitusta vaihteluvälistä**: riittää =
   kestää suurimmallakin havaitulla päivämenekillä, ei riitä = loppuu pienimmälläkin,
   tiukalla = siltä väliltä. Älä lisää kiinteitä kynnysarvoja. Nimittäjänä ovat vain päivät
-  joilla on kulutuskirjaus, ja jäljellä olevat päivät tulevat `events.days`-kentästä (ei
-  `days_effective`istä, joka putoaa käynnissä olevalla tapahtumalla kulutuspäiviin). Ilman
+  joilla on kulutuskirjaus, ja jäljellä olevat päivät tulevat `events.ends_on`ista.
+  Pelkkien rakennuspäivien (ennen `opens_on`) menekistä ei anneta "riittää"-verdiktiä. Ilman
   kulutuskirjauksia tuotteesta ei synny riviä. [SPEC.md](SPEC.md) §3.11.
 - **Historiatuonti:** `POST /api/movements/import` on **ainoa** reitti joka kirjaa menneelle
   päivälle ja muuhun kuin aktiiviseen tapahtumaan (annettu päivä klo 12 Helsingin aikaa).
@@ -144,14 +163,15 @@ scripts/                   backup.sh (pg_dump -> .sql.gz), restore.sh, dev.mjs (
   aina näkyvissä — älä piilota sitä fallbackiksi. [SPEC.md](SPEC.md) §3.10.
 - **Saldon lasku:** näkymät `varasto_stock` ja `location_stock` [001_init.sql](backend/db/migrations/001_init.sql).
   Movements-reitit laskevat saldon transaktion sisällä uudelleen (rivilukitus `FOR UPDATE`),
-  jotta rinnakkaiset kirjaukset eivät vie saldoa negatiiviseksi.
+  jotta rinnakkaiset kirjaukset eivät vie saldoa miinukselle huomaamatta.
 
 ## UI-tekstien lokalisaatio
 
 **Kaikki käyttöliittymässä näkyvät merkkijonot ovat [frontend/src/i18n.ts](frontend/src/i18n.ts):ssä.**
 Älä kovakoodaa tekstiä komponentteihin. Käytä `import { t } from '../i18n'` ja viittaa esim.
 `t.log.title`. Dynaamiset tekstit ovat funktioita: `t.home.welcome(name)`, `t.log.confirm(type)`.
-Kategoriat (`t.categories`), kirjaustyypit (`t.movementTypes`) ja jaetut sanat (`t.common`)
+Toiminto ja kirjaustyyppi käyttävät samaa verbiä (`t.log.actions`: Käytä,
+`t.movementTypes`: Käytetty) — älä keksi synonyymejä. Kategoriat (`t.categories`), kirjaustyypit (`t.movementTypes`) ja jaetut sanat (`t.common`)
 ovat myös siellä. Sovellus on yksikielinen (suomi); rakenne on valmis monistettavaksi jos
 tarvitaan lisää kieliä.
 
@@ -210,10 +230,10 @@ Palvelut voi yhä ajaa erikseen: `cd backend && npm run dev`, `cd frontend && np
   Ruoka-välilehdelle.
 - **Reittien järjestys:** `GET /api/items/lookup` on rekisteröitävä ennen `GET /:id`:tä,
   muuten Express tulkitsee "lookup"in id:ksi. Sama pätee kaikkiin uusiin sanareitteihin.
-- **Oikeudet:** flat — kaikki kirjautuneet voivat kirjata ja perua (void). Vain admin:
-  käyttäjähallinta (`/api/users`). Audit-loki (`user_id` joka rivillä) antaa jäljitettävyyden.
-- **Raporttien aikavyöhyke:** päiväryhmittely `Europe/Helsinki`
-  (`date(created_at AT TIME ZONE 'Europe/Helsinki')`). Vain `voided=FALSE` lasketaan.
+- **Oikeudet:** kaikki kirjautuneet kirjaavat, perovat omansa, tekevät tarkastuksia ja
+  lisäävät paikkoja. Vain admin: käyttäjät, tapahtumat, historiatuonti, muiden kirjausten
+  peruminen, sijaintien ja säilytyspaikkojen poisto käytöstä.
+- **Raporttien päiväryhmittely:** `catering_day(created_at)`. Vain `voided=FALSE` lasketaan.
 
 ## Muutosten jälkeen
 

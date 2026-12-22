@@ -3,54 +3,22 @@ import { PoolClient } from 'pg';
 import { z } from 'zod';
 import { query, withTx } from '../db';
 import { asyncHandler, HttpError } from '../util';
-import { requireAuth } from '../auth';
+import { requireAuth, requireAdmin } from '../auth';
+import {
+  activeEventId,
+  applyCount,
+  assertStockOrAllowed,
+  CountNeedsConfirm,
+  currentStock,
+  locationOut,
+  lockItem,
+} from '../stock';
 
 export const movementsRouter = Router();
 
 movementsRouter.use(requireAuth);
 
 // --- Apurit ------------------------------------------------------------
-
-// Lukitsee tuoterivin ja tarkistaa että se on olemassa (serialisoi rinnakkaiset kirjaukset).
-async function lockItem(client: PoolClient, itemId: number) {
-  const { rows } = await client.query(
-    'SELECT id, returnable, archived FROM items WHERE id = $1 FOR UPDATE',
-    [itemId]
-  );
-  if (rows.length === 0) throw new HttpError(404, 'Tuotetta ei löydy');
-  return rows[0] as { id: number; returnable: boolean; archived: boolean };
-}
-
-// Nykyinen varastosaldo (etumerkillinen summa lokista, vain voided=false).
-async function currentStock(client: PoolClient, itemId: number): Promise<number> {
-  const { rows } = await client.query(
-    `SELECT COALESCE(SUM(CASE type
-        WHEN 'lisays' THEN quantity
-        WHEN 'palautus' THEN quantity
-        WHEN 'inventointi' THEN quantity
-        WHEN 'vienti' THEN -quantity
-        WHEN 'kulutus' THEN -quantity END), 0) AS qty
-     FROM movements WHERE item_id = $1 AND voided = FALSE`,
-    [itemId]
-  );
-  return Number(rows[0].qty);
-}
-
-// Paljonko tuotetta on ulkona tietyssä sijainnissa juuri nyt.
-async function locationOut(client: PoolClient, itemId: number, locationId: number): Promise<number> {
-  const { rows } = await client.query(
-    `SELECT COALESCE(SUM(CASE type WHEN 'vienti' THEN quantity WHEN 'palautus' THEN -quantity END), 0) AS qty
-     FROM movements
-     WHERE item_id = $1 AND location_id = $2 AND voided = FALSE AND type IN ('vienti','palautus')`,
-    [itemId, locationId]
-  );
-  return Number(rows[0].qty);
-}
-
-async function activeEventId(client: PoolClient): Promise<number | null> {
-  const { rows } = await client.query('SELECT id FROM events WHERE active = TRUE LIMIT 1');
-  return rows[0]?.id ?? null;
-}
 
 async function assertLocationExists(client: PoolClient, locationId: number) {
   const { rows } = await client.query('SELECT id FROM locations WHERE id = $1', [locationId]);
@@ -63,7 +31,7 @@ async function fetchMovement(client: PoolClient, id: number) {
     `SELECT m.id, m.item_id, i.name AS item_name, i.unit, i.pack_size, i.pack_unit,
             m.type, m.quantity, m.counted, m.location_id, l.name AS location_name,
             m.event_id, e.name AS event_name, m.user_id, u.display_name AS user_name,
-            m.note, m.voided, m.voids_id, m.sponsored, m.created_at
+            m.note, m.voided, m.voids_id, m.sponsored, m.reason, m.check_id, m.created_at
      FROM movements m
      JOIN items i ON i.id = m.item_id
      LEFT JOIN locations l ON l.id = m.location_id
@@ -84,8 +52,9 @@ const addSchema = z.object({
   quantity: qtySchema,
   note: z.string().nullable().optional(),
   // Sponsorilahjoitus: tavara saatiin maksutta. Vaikuttaa vain siihen mistä tavara
-  // tuli — kulutus ja ennuste lasketaan samoin kuin ostetusta tavarasta.
-  sponsored: z.boolean().optional(),
+  // tuli — kulutus ja ennuste lasketaan samoin kuin ostetusta tavarasta. Pakollinen:
+  // oletus kirjaisi unohtuneen valinnan ostoksi.
+  sponsored: z.boolean(),
 });
 const deploySchema = z.object({
   item_id: z.number().int(),
@@ -93,15 +62,23 @@ const deploySchema = z.object({
   quantity: qtySchema,
   note: z.string().nullable().optional(),
 });
+// allow_negative: kirjaaja on nähnyt varoituksen ja vie saldon tietoisesti miinukselle.
+const allowNegative = z.boolean().default(false);
+const outSchema = deploySchema.extend({ allow_negative: allowNegative });
 const consumeSchema = z.object({
   item_id: z.number().int(),
   quantity: qtySchema,
   location_id: z.number().int().nullable().optional(),
   note: z.string().nullable().optional(),
+  allow_negative: allowNegative,
+});
+const removeSchema = consumeSchema.extend({
+  reason: z.enum(['lootti', 'rikkoontunut', 'kadonnut', 'pilaantunut']),
 });
 const inventorySchema = z.object({
   item_id: z.number().int(),
   counted: z.number().min(0),
+  confirm: z.boolean().default(false),
   note: z.string().nullable().optional(),
 });
 
@@ -118,7 +95,7 @@ movementsRouter.post(
       const { rows } = await client.query(
         `INSERT INTO movements (item_id, type, quantity, event_id, user_id, note, sponsored)
          VALUES ($1, 'lisays', $2, $3, $4, $5, $6) RETURNING id`,
-        [b.item_id, b.quantity, eventId, req.user!.id, b.note ?? null, b.sponsored ?? false]
+        [b.item_id, b.quantity, eventId, req.user!.id, b.note ?? null, b.sponsored]
       );
       return fetchMovement(client, rows[0].id);
     });
@@ -126,17 +103,16 @@ movementsRouter.post(
   })
 );
 
-// Vienti (returnable-only), varastosaldo ei saa mennä negatiiviseksi
+// Vienti (returnable-only)
 movementsRouter.post(
   '/deploy',
   asyncHandler(async (req, res) => {
-    const b = deploySchema.parse(req.body);
+    const b = outSchema.parse(req.body);
     const mv = await withTx(async (client) => {
       const item = await lockItem(client, b.item_id);
       if (!item.returnable) throw new HttpError(400, 'Vienti sallittu vain palautuville tuotteille');
       await assertLocationExists(client, b.location_id);
-      const stock = await currentStock(client, b.item_id);
-      if (stock - b.quantity < 0) throw new HttpError(409, `Varastosaldo ei riitä (saldo ${stock})`);
+      await assertStockOrAllowed(client, b.item_id, b.quantity, b.allow_negative);
       const eventId = await activeEventId(client);
       const { rows } = await client.query(
         `INSERT INTO movements (item_id, type, quantity, location_id, event_id, user_id, note)
@@ -172,17 +148,17 @@ movementsRouter.post(
   })
 );
 
-// Kulutus (−), sijainti valinnainen, ei negatiiviseksi
+// Kulutus (−), sijainti valinnainen. Kuuluu aina tapahtumaan.
 movementsRouter.post(
   '/consume',
   asyncHandler(async (req, res) => {
     const b = consumeSchema.parse(req.body);
     const mv = await withTx(async (client) => {
       await lockItem(client, b.item_id);
-      if (b.location_id != null) await assertLocationExists(client, b.location_id);
-      const stock = await currentStock(client, b.item_id);
-      if (stock - b.quantity < 0) throw new HttpError(409, `Varastosaldo ei riitä (saldo ${stock})`);
       const eventId = await activeEventId(client);
+      if (eventId === null) throw new HttpError(409, 'Käyttöä voi kirjata vain tapahtuman aikana');
+      if (b.location_id != null) await assertLocationExists(client, b.location_id);
+      await assertStockOrAllowed(client, b.item_id, b.quantity, b.allow_negative);
       const { rows } = await client.query(
         `INSERT INTO movements (item_id, type, quantity, location_id, event_id, user_id, note)
          VALUES ($1, 'kulutus', $2, $3, $4, $5, $6) RETURNING id`,
@@ -194,24 +170,55 @@ movementsRouter.post(
   })
 );
 
-// Inventointi: delta = counted − nykysaldo
+// Poisto (−): tavara poistuu ilman että sitä käytettiin. Näkyy raportissa erikseen eikä
+// kasvata ennustetta. Sijainnin kanssa vähentää sijainnissa ulkona olevaa määrää.
 movementsRouter.post(
-  '/inventory',
+  '/remove',
   asyncHandler(async (req, res) => {
-    const b = inventorySchema.parse(req.body);
+    const b = removeSchema.parse(req.body);
     const mv = await withTx(async (client) => {
-      await lockItem(client, b.item_id);
-      const stock = await currentStock(client, b.item_id);
-      const delta = b.counted - stock;
+      const item = await lockItem(client, b.item_id);
+      if (b.location_id != null) {
+        if (!item.returnable) throw new HttpError(400, 'Sijainnista voi poistaa vain palautuvia tuotteita');
+        await assertLocationExists(client, b.location_id);
+        const out = await locationOut(client, b.item_id, b.location_id);
+        if (b.quantity > out) throw new HttpError(409, `Sijainnissa on ulkona vain ${out}`);
+      } else {
+        await assertStockOrAllowed(client, b.item_id, b.quantity, b.allow_negative);
+      }
       const eventId = await activeEventId(client);
       const { rows } = await client.query(
-        `INSERT INTO movements (item_id, type, quantity, counted, event_id, user_id, note)
-         VALUES ($1, 'inventointi', $2, $3, $4, $5, $6) RETURNING id`,
-        [b.item_id, delta, b.counted, eventId, req.user!.id, b.note ?? null]
+        `INSERT INTO movements (item_id, type, quantity, reason, location_id, event_id, user_id, note)
+         VALUES ($1, 'poisto', $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [b.item_id, b.quantity, b.reason, b.location_id ?? null, eventId, req.user!.id, b.note ?? null]
       );
       return fetchMovement(client, rows[0].id);
     });
     res.status(201).json(mv);
+  })
+);
+
+// Laskenta: korjaa saldon laskettuun määrään (säännöt: applyCount, stock.ts).
+// Suuri poikkeama palauttaa status 'confirm' eikä tallenna mitään ennen vahvistusta.
+movementsRouter.post(
+  '/inventory',
+  asyncHandler(async (req, res) => {
+    const b = inventorySchema.parse(req.body);
+    try {
+      const r = await withTx(async (client) =>
+        applyCount(client, {
+          item: await lockItem(client, b.item_id),
+          counted: b.counted,
+          userId: req.user!.id,
+          confirm: b.confirm,
+          note: b.note,
+        })
+      );
+      res.status(201).json({ status: r.status, expected: r.expected, counted: r.counted });
+    } catch (e) {
+      if (!(e instanceof CountNeedsConfirm)) throw e;
+      res.json({ status: 'confirm', expected: e.expected, counted: e.counted });
+    }
   })
 );
 
@@ -246,6 +253,7 @@ const IMPORT_TS = `($1::date + time '12:00') AT TIME ZONE 'Europe/Helsinki'`;
 
 movementsRouter.post(
   '/import',
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const b = importSchema.parse(req.body);
     const batch = `imp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -320,6 +328,7 @@ movementsRouter.post(
 // Tuontierien listaus (uusin ensin) — mistä tapahtumasta, montako riviä, miltä ajalta.
 movementsRouter.get(
   '/imports',
+  requireAdmin,
   asyncHandler(async (_req, res) => {
     const { rows } = await query(
       `SELECT m.import_batch AS batch, m.event_id, e.name AS event_name,
@@ -343,11 +352,12 @@ movementsRouter.get(
 // Tuontierän peruminen: merkitsee erän rivit voided-tilaan (rivit jäävät lokiin näkyviin).
 movementsRouter.post(
   '/imports/:batch/undo',
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const batch = req.params.batch;
     const { rowCount } = await query(
-      'UPDATE movements SET voided = TRUE WHERE import_batch = $1 AND voided = FALSE',
-      [batch]
+      'UPDATE movements SET voided = TRUE, voided_by = $2, voided_at = now() WHERE import_batch = $1 AND voided = FALSE',
+      [batch, req.user!.id]
     );
     if (rowCount === 0) throw new HttpError(404, 'Tuontierää ei löydy tai se on jo peruttu');
     res.json({ batch, voided: rowCount });
@@ -391,7 +401,7 @@ movementsRouter.get(
       `SELECT m.id, m.item_id, i.name AS item_name, i.unit, i.pack_size, i.pack_unit,
               m.type, m.quantity, m.counted, m.location_id, l.name AS location_name,
               m.event_id, e.name AS event_name, m.user_id, u.display_name AS user_name,
-              m.note, m.voided, m.voids_id, m.sponsored, m.created_at
+              m.note, m.voided, m.voids_id, m.sponsored, m.reason, m.check_id, m.created_at
        FROM movements m
        JOIN items i ON i.id = m.item_id
        LEFT JOIN locations l ON l.id = m.location_id
@@ -406,16 +416,22 @@ movementsRouter.get(
   })
 );
 
-// Void: peruu kirjauksen vaikutuksen saldosta
+// Void: peruu kirjauksen vaikutuksen saldosta. Omat saa perua itse, muiden vain admin.
 movementsRouter.post(
   '/:id/void',
   asyncHandler(async (req, res) => {
     const id = parseInt(req.params.id, 10);
     const result = await withTx(async (client) => {
-      const { rows } = await client.query('SELECT id, voided FROM movements WHERE id = $1 FOR UPDATE', [id]);
+      const { rows } = await client.query('SELECT id, voided, user_id FROM movements WHERE id = $1 FOR UPDATE', [id]);
       if (rows.length === 0) throw new HttpError(404, 'Kirjausta ei löydy');
+      if (rows[0].user_id !== req.user!.id && !req.user!.is_admin) {
+        throw new HttpError(403, 'Vain ylläpitäjä voi perua toisen kirjauksen');
+      }
       if (rows[0].voided) throw new HttpError(409, 'Kirjaus on jo peruttu');
-      await client.query('UPDATE movements SET voided = TRUE WHERE id = $1', [id]);
+      await client.query('UPDATE movements SET voided = TRUE, voided_by = $2, voided_at = now() WHERE id = $1', [
+        id,
+        req.user!.id,
+      ]);
       return fetchMovement(client, id);
     });
     res.json(result);

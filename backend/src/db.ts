@@ -6,6 +6,8 @@ export const pool = new Pool({ connectionString: config.databaseUrl });
 // Kaikki NUMERIC-sarakkeet luetaan JS-numeroina (pg palauttaa oletuksena stringinä).
 import { types } from 'pg';
 types.setTypeParser(1700, (val: string) => (val === null ? null : parseFloat(val)));
+// DATE pysyy merkkijonona 'VVVV-KK-PP': Date-olioksi muunnettuna päivä siirtyisi aikavyöhykkeen mukaan.
+types.setTypeParser(1082, (val: string) => val);
 
 export async function query<T = any>(text: string, params?: any[]): Promise<{ rows: T[]; rowCount: number }> {
   const res = await pool.query(text, params);

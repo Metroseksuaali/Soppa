@@ -32,8 +32,8 @@ export function ImportPage() {
   const event = events?.find((e) => e.id === eventId) ?? null;
 
   // Vuosi puuttuvalle vuosiluvulle ("4.8."): tapahtuman alkupäivä, muuten kuluva vuosi.
-  const fallbackYear = event?.starts_at
-    ? new Date(event.starts_at).getFullYear()
+  const fallbackYear = event?.starts_on
+    ? parseInt(event.starts_on, 10)
     : new Date().getFullYear();
 
   const parsed = useMemo(

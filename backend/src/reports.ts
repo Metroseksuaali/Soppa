@@ -1,12 +1,11 @@
 import { query } from './db';
 
-const TZ = 'Europe/Helsinki';
-
 // Tapahtuman yhteenveto: per tuote lisätty, kulutettu, ulkona nyt, varastosaldo nyt.
 // group_by=day lisää päiväkohtaisen kulutuserittelyn.
 export async function buildEventReport(eventId: number, groupByDay: boolean) {
   const eventRes = await query(
-    'SELECT id, name, active, starts_at, ends_at, created_at FROM events WHERE id = $1',
+    `SELECT id, name, COALESCE(id = active_event_id(), FALSE) AS active, starts_on, opens_on, ends_on, created_at
+     FROM events WHERE id = $1`,
     [eventId]
   );
   if (eventRes.rows.length === 0) return null;
@@ -18,13 +17,16 @@ export async function buildEventReport(eventId: number, groupByDay: boolean) {
             COALESCE(SUM(CASE WHEN m.type = 'lisays' THEN m.quantity ELSE 0 END), 0) AS added,
             COALESCE(SUM(CASE WHEN m.type = 'lisays' AND m.sponsored THEN m.quantity ELSE 0 END), 0)
               AS added_sponsored,
-            COALESCE(SUM(CASE WHEN m.type = 'kulutus' THEN m.quantity ELSE 0 END), 0) AS consumed
+            COALESCE(SUM(CASE WHEN m.type = 'kulutus' THEN m.quantity ELSE 0 END), 0) AS consumed,
+            COALESCE(SUM(m.quantity) FILTER (WHERE m.type = 'poisto'), 0) AS removed,
+            COALESCE(SUM(m.quantity) FILTER (WHERE m.reason = 'lootti'), 0) AS removed_lootti,
+            COALESCE(SUM(m.quantity) FILTER (WHERE m.reason = 'rikkoontunut'), 0) AS removed_rikkoontunut,
+            COALESCE(SUM(m.quantity) FILTER (WHERE m.reason = 'kadonnut'), 0) AS removed_kadonnut,
+            COALESCE(SUM(m.quantity) FILTER (WHERE m.reason = 'pilaantunut'), 0) AS removed_pilaantunut
      FROM items i
      JOIN movements m ON m.item_id = i.id AND m.voided = FALSE AND m.event_id = $1
      GROUP BY i.id
-     HAVING COALESCE(SUM(CASE WHEN m.type IN ('lisays','kulutus') THEN 1 ELSE 0 END), 0) > 0
-        OR COALESCE(SUM(CASE WHEN m.type = 'lisays' THEN m.quantity ELSE 0 END), 0) <> 0
-        OR COALESCE(SUM(CASE WHEN m.type = 'kulutus' THEN m.quantity ELSE 0 END), 0) <> 0
+     HAVING COUNT(*) FILTER (WHERE m.type IN ('lisays','kulutus','poisto')) > 0
      ORDER BY i.name`,
     [eventId]
   );
@@ -54,7 +56,7 @@ export async function buildEventReport(eventId: number, groupByDay: boolean) {
 
   if (groupByDay) {
     const byDay = await query(
-      `SELECT date(m.created_at AT TIME ZONE $2) AS pvm,
+      `SELECT catering_day(m.created_at) AS pvm,
               i.id AS item_id, i.name, i.unit, i.pack_size, i.pack_unit,
               SUM(m.quantity) AS maara_unit,
               SUM(m.quantity) * i.pack_size AS maara_sekundaari
@@ -62,7 +64,7 @@ export async function buildEventReport(eventId: number, groupByDay: boolean) {
        WHERE m.type = 'kulutus' AND m.voided = FALSE AND m.event_id = $1
        GROUP BY pvm, i.id
        ORDER BY pvm, i.name`,
-      [eventId, TZ]
+      [eventId]
     );
     report.by_day = byDay.rows;
   }
@@ -104,11 +106,11 @@ export async function forecastReport(input: ForecastInput) {
   // Pohjatapahtumat. Ilman orgien määrää tapahtumaa ei voi käyttää kertoimen
   // laskentaan — se palautetaan erikseen, jotta käyttöliittymä voi huomauttaa.
   const evRes = await query(
-    `SELECT e.id, e.name, e.starts_at, e.ends_at, em.org_count, em.days_effective
+    `SELECT e.id, e.name, e.starts_on AS starts_at, em.org_count, em.days_effective
      FROM events e
      JOIN event_metrics em ON em.event_id = e.id
      WHERE e.id = ANY($1)
-     ORDER BY COALESCE(e.starts_at, e.created_at)`,
+     ORDER BY COALESCE(e.starts_on, e.created_at::date)`,
     [eventIds]
   );
 
@@ -423,14 +425,14 @@ export async function totalsReport(filters: {
 
   const byEvent = await query(
     `SELECT m.item_id, m.event_id, e.name AS event_name,
-            COALESCE(e.starts_at, e.created_at) AS event_at,
+            COALESCE(e.starts_on, e.created_at::date) AS event_at,
             SUM(m.quantity) AS maara_unit,
             CASE WHEN i.pack_size IS NOT NULL THEN SUM(m.quantity) * i.pack_size END AS maara_sekundaari
      FROM movements m
      JOIN items i ON i.id = m.item_id
      LEFT JOIN events e ON e.id = m.event_id
      WHERE ${where}
-     GROUP BY m.item_id, m.event_id, e.name, e.starts_at, e.created_at, i.pack_size
+     GROUP BY m.item_id, m.event_id, e.name, e.starts_on, e.created_at, i.pack_size
      ORDER BY event_at NULLS FIRST, m.item_id`,
     params
   );
@@ -464,6 +466,8 @@ export interface RunwayItem {
   consumed_total: number;
   /** Päivät joilla on kulutuskirjaus — arvion pohjan laajuus. */
   n_days: number;
+  /** Menekki on vain rakennuspäiviltä, joten "riittää" olisi katteeton lupaus. */
+  build_only: boolean;
   rate_avg: number;
   rate_min: number;
   rate_max: number;
@@ -485,9 +489,12 @@ export interface RunwayReport {
     id: number;
     name: string;
     active: boolean;
-    starts_at: Date | string | null;
-    /** Käsin asetettu kesto (events.days). Ilman tätä jäljellä olevia päiviä ei tiedetä. */
-    days_manual: number | null;
+    starts_on: string | null;
+    opens_on: string | null;
+    /** Viimeinen päivä. Ilman tätä jäljellä olevia päiviä ei tiedetä. */
+    ends_on: string | null;
+    /** Avauspäivää ei ole vielä saavutettu: menekki on rakennusajalta. */
+    before_opening: boolean;
     elapsed_days: number | null;
     remaining_days: number | null;
   };
@@ -502,47 +509,47 @@ const VERDICT_ORDER: Record<RunwayVerdict, number> = {
 };
 
 export async function runwayReport(eventId: number): Promise<RunwayReport | null> {
-  // Kuluneet päivät lasketaan SQL:ssä, jotta vuorokauden raja osuu Helsingin aikaan.
-  // days_effective ei kelpaa jäljellä olevien päivien lähteeksi: käynnissä olevalla
-  // tapahtumalla se putoaa kulutuspäivien lukumäärään, jolloin jäljellä olisi aina 0.
+  // Kaikki päivät ovat cateringpäiviä (vaihtuu klo 06). Kuluva päivä on jo mukana
+  // varastosaldossa, joten jäljellä = loppupäivä − tänään; ennen alkua koko kesto.
   const evRes = await query(
-    `SELECT e.id, e.name, e.active, e.starts_at, em.days_manual,
-            CASE WHEN e.starts_at IS NULL THEN NULL
-                 ELSE date(now() AT TIME ZONE $2) - date(e.starts_at AT TIME ZONE $2) + 1
-            END::int AS elapsed_days
+    `SELECT e.id, e.name, COALESCE(e.id = active_event_id(), FALSE) AS active,
+            e.starts_on, e.opens_on, e.ends_on,
+            GREATEST(0, LEAST(e.ends_on - catering_day(now()), e.ends_on - e.starts_on + 1)) AS remaining_days,
+            GREATEST(0, catering_day(now()) - e.starts_on + 1) AS elapsed_days,
+            COALESCE(catering_day(now()) < e.opens_on, FALSE) AS before_opening
      FROM events e
-     JOIN event_metrics em ON em.event_id = e.id
      WHERE e.id = $1`,
-    [eventId, TZ]
+    [eventId]
   );
   if (evRes.rows.length === 0) return null;
   const ev = evRes.rows[0];
+  const remaining: number | null = ev.remaining_days;
 
-  const daysManual: number | null = ev.days_manual === null ? null : Number(ev.days_manual);
-  const elapsed: number | null = ev.elapsed_days === null ? null : Number(ev.elapsed_days);
-  // Kuluva päivä on jo mukana varastosaldossa, joten jäljellä = kesto − kuluneet.
-  const remaining =
-    daysManual !== null && elapsed !== null ? Math.max(daysManual - elapsed, 0) : null;
-
+  // Rakennuspäivien menekki on murto-osa avoimien päivien menekistä. Siksi tuotteelle
+  // käytetään avauspäivästä alkaneita päiviä heti kun niitä on, ja muuten rakennuspäiviä.
   const { rows } = await query(
     `WITH daily AS (
-       SELECT m.item_id, date(m.created_at AT TIME ZONE $2) AS pvm, SUM(m.quantity) AS qty
-       FROM movements m
+       SELECT m.item_id, catering_day(m.created_at) AS pvm, SUM(m.quantity) AS qty,
+              COALESCE(catering_day(m.created_at) < e.opens_on, FALSE) AS build
+       FROM movements m JOIN events e ON e.id = m.event_id
        WHERE m.type = 'kulutus' AND m.voided = FALSE AND m.event_id = $1
-       GROUP BY m.item_id, pvm
+       GROUP BY m.item_id, pvm, build
+     ), used AS (
+       SELECT *, bool_and(build) OVER (PARTITION BY item_id) AS build_only FROM daily
      )
-     SELECT d.item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit,
+     SELECT d.item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit, d.build_only,
             COUNT(*)::int AS n_days,
             SUM(d.qty) AS consumed_total,
             MIN(d.qty) AS rate_min,
             MAX(d.qty) AS rate_max,
             COALESCE(vs.qty, 0) AS stock_now
-     FROM daily d
+     FROM used d
      JOIN items i ON i.id = d.item_id
      LEFT JOIN varasto_stock vs ON vs.item_id = d.item_id
-     GROUP BY d.item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit, vs.qty
+     WHERE d.build_only OR NOT d.build
+     GROUP BY d.item_id, d.build_only, i.name, i.category, i.unit, i.pack_size, i.pack_unit, vs.qty
      ORDER BY i.name`,
-    [eventId, TZ]
+    [eventId]
   );
 
   const items: RunwayItem[] = [];
@@ -573,7 +580,8 @@ export async function runwayReport(eventId: number): Promise<RunwayReport | null
       runway_avg: runway(stock, rateAvg),
       runway_min: runway(stock, rateMax),
       runway_max: runway(stock, rateMin),
-      verdict: verdictFor(stock, rateAvg, rateMin, rateMax, remaining),
+      build_only: r.build_only,
+      verdict: capBuild(verdictFor(stock, rateAvg, rateMin, rateMax, remaining), r.build_only),
       to_buy: shortfall(stock, rateAvg, remaining),
       to_buy_worst: shortfall(stock, rateMax, remaining),
     });
@@ -594,13 +602,20 @@ export async function runwayReport(eventId: number): Promise<RunwayReport | null
       id: ev.id,
       name: ev.name,
       active: ev.active,
-      starts_at: ev.starts_at,
-      days_manual: daysManual,
-      elapsed_days: elapsed,
+      starts_on: ev.starts_on,
+      opens_on: ev.opens_on,
+      ends_on: ev.ends_on,
+      before_opening: ev.before_opening,
+      elapsed_days: ev.elapsed_days,
       remaining_days: remaining,
     },
     items,
   };
+}
+
+// Rakennuspäivien menekistä voi päätellä että tavara loppuu, muttei että se riittää.
+function capBuild(v: RunwayVerdict, buildOnly: boolean): RunwayVerdict {
+  return buildOnly && v === 'riittaa' ? 'ei_verdiktia' : v;
 }
 
 /** Montako päivää saldo kestää annetulla päivämenekillä; null jos menekki on 0. */
@@ -641,8 +656,8 @@ export async function consumptionReport(filters: {
   category?: string;
 }) {
   const conds = ["m.type = 'kulutus'", 'm.voided = FALSE'];
-  const params: any[] = [TZ];
-  let i = 2;
+  const params: any[] = [];
+  let i = 1;
   if (filters.event_id !== undefined) {
     conds.push(`m.event_id = $${i++}`);
     params.push(filters.event_id);
@@ -656,12 +671,12 @@ export async function consumptionReport(filters: {
     params.push(filters.category);
   }
   if (filters.date !== undefined) {
-    conds.push(`date(m.created_at AT TIME ZONE $1) = $${i++}`);
+    conds.push(`catering_day(m.created_at) = $${i++}`);
     params.push(filters.date);
   }
 
   const { rows } = await query(
-    `SELECT date(m.created_at AT TIME ZONE $1) AS pvm,
+    `SELECT catering_day(m.created_at) AS pvm,
             i.id AS item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit,
             SUM(m.quantity) AS maara_unit,
             SUM(m.quantity) * i.pack_size AS maara_sekundaari
