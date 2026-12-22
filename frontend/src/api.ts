@@ -42,7 +42,8 @@ export function photoUrl(itemId: number, v?: string | null, size: 'full' | 'thum
 // --- Tyypit ---
 
 export type Category = 'ruoka' | 'tavara' | 'kaluste';
-export type MovementType = 'lisays' | 'vienti' | 'palautus' | 'kulutus' | 'inventointi';
+export type MovementType = 'lisays' | 'vienti' | 'palautus' | 'kulutus' | 'inventointi' | 'poisto';
+export type RemoveReason = 'lootti' | 'rikkoontunut' | 'kadonnut' | 'pilaantunut';
 
 export interface User {
   id: number;
@@ -124,7 +125,83 @@ export interface Movement {
   voids_id: number | null;
   /** Lisäys saatiin sponsorilta (maksuton). Muissa tyypeissä aina false. */
   sponsored: boolean;
+  /** Vain poisto. */
+  reason: RemoveReason | null;
+  /** Kirjaus syntyi tarkastuksessa. */
+  check_id: number | null;
+  voided_by_name?: string | null;
+  voided_at?: string | null;
   created_at: string;
+}
+
+/** Laskennan vastaus. 'confirm' = suuri ero, mitään ei tallennettu vielä. */
+export interface CountResponse {
+  status: 'ok' | 'missing' | 'partial' | 'confirm';
+  expected?: number;
+  counted?: number;
+}
+
+/** Säilytyspaikka: laskentalistan jaottelu, ei omaa saldoa. */
+export interface StoragePlace {
+  id: number;
+  name: string;
+  item_ids: number[];
+}
+
+export type CheckKind = 'yo' | 'purku';
+
+export interface CheckItem {
+  item_id: number;
+  name: string;
+  unit: string;
+  pack_size: number | null;
+  pack_unit: string | null;
+  returnable: boolean;
+  has_photo: boolean;
+  photo_updated_at: string | null;
+  place_count: number;
+  counted: number | null;
+  counted_by_name: string | null;
+}
+
+interface CheckArea {
+  id: number;
+  assigned: { id: number; name: string } | null;
+}
+
+export interface CheckPlace extends CheckArea {
+  /** null = tuotteet joille ei ole valittu paikkaa (id 0). */
+  name: string | null;
+  items: CheckItem[];
+}
+
+export interface CheckMissing {
+  item_id: number;
+  name: string;
+  unit: string;
+  qty: number;
+  /** null = puuttuu varastolaskennasta. */
+  location_id: number | null;
+  location_name: string | null;
+}
+
+export interface StockCheck {
+  id: number;
+  kind: CheckKind;
+  day: string;
+  event_name: string | null;
+  created_at: string;
+  places: CheckPlace[];
+  locations: (CheckArea & { name: string; items_out: number })[];
+  missing: CheckMissing[];
+}
+
+export interface LastCheck {
+  kind: CheckKind;
+  day: string;
+  completed_at: string;
+  completed_by_name: string;
+  is_today: boolean;
 }
 
 export interface Barcode {
@@ -182,8 +259,12 @@ export interface EventRow {
   id: number;
   name: string;
   active: boolean;
-  starts_at: string | null;
-  ends_at: string | null;
+  /** Cateringpäiviä (VVVV-KK-PP): rakennuksen alku, avaus ja purun loppu. */
+  starts_on: string | null;
+  opens_on: string | null;
+  ends_on: string | null;
+  /** Admin on avannut tai sulkenut käsin; null = seuraa päivämääriä. */
+  status_override: 'open' | 'closed' | null;
   created_at: string;
   /** Orgien määrä — ennusteen skaalauskerroin. null = ei kirjattu. */
   org_count: number | null;
@@ -203,6 +284,8 @@ export interface StockRow {
   returnable: boolean;
   stock: number;
   stock_secondary: number | null;
+  /** Tuotteella on kirjauksia aktiivisessa tapahtumassa. */
+  in_event: boolean;
 }
 
 export interface ConsumptionRow {
@@ -350,6 +433,8 @@ export interface RunwayItem {
   consumed_total: number;
   /** Päivät joilla on kulutuskirjaus — arvion pohjan laajuus. */
   n_days: number;
+  /** Menekki on vain rakennuspäiviltä: "riittää"-arviota ei anneta. */
+  build_only: boolean;
   rate_avg: number;
   rate_min: number;
   rate_max: number;
@@ -369,8 +454,10 @@ export interface RunwayReport {
     id: number;
     name: string;
     active: boolean;
-    starts_at: string | null;
-    days_manual: number | null;
+    starts_on: string | null;
+    opens_on: string | null;
+    ends_on: string | null;
+    before_opening: boolean;
     elapsed_days: number | null;
     remaining_days: number | null;
   };
@@ -417,6 +504,11 @@ export interface EventReport {
     added: number;
     added_sponsored: number;
     consumed: number;
+    removed: number;
+    removed_lootti: number;
+    removed_rikkoontunut: number;
+    removed_kadonnut: number;
+    removed_pilaantunut: number;
     out_now: number;
     stock_now: number;
   }[];

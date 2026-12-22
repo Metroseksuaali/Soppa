@@ -16,6 +16,8 @@ import { itemsRouter } from './routes/items';
 import { groupsRouter } from './routes/groups';
 import { locationsRouter } from './routes/locations';
 import { eventsRouter } from './routes/events';
+import { placesRouter } from './routes/places';
+import { checksRouter } from './routes/checks';
 import { movementsRouter } from './routes/movements';
 import { stockRouter, reportsRouter } from './routes/reports';
 
@@ -60,6 +62,8 @@ async function main() {
   app.use('/api/items', itemsRouter);
   app.use('/api/groups', groupsRouter);
   app.use('/api/locations', locationsRouter);
+  app.use('/api/places', placesRouter);
+  app.use('/api/checks', checksRouter);
   app.use('/api/events', eventsRouter);
   app.use('/api/movements', movementsRouter);
   app.use('/api/stock', stockRouter);

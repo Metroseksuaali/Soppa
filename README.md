@@ -4,7 +4,7 @@ Web-sovellus catering-tiimin varastonhallintaan tapahtumissa. Korvaa Google Shee
 -seurannan. Mobile-first, suomenkielinen, kirjautumisen takana.
 
 Malli on yksinkertainen: **varasto on oletus**, ja siihen kohdistuu neljä toimintoa
-(lisäys, vienti, kulutus, inventointi) — jokainen kirjautuu lokiin, josta varastosaldo ja
+(lisää, vie, palauta, käytä, laske, poista) — jokainen kirjautuu lokiin, josta varastosaldo ja
 raportit lasketaan.
 
 ## Teknologia
@@ -38,7 +38,8 @@ raportit lasketaan.
 
 3. Avaa `https://<DOMAIN>` ja kirjaudu tunnuksilla `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 
-Jokaiseen tapahtumaan kannattaa perustaa oma catering-käyttäjä (Käyttäjät-näkymä, admin).
+Luo jokaiselle tekijälle oma tili ennen tapahtumaa (Käyttäjät-näkymä, admin) ja poista
+tilit käytöstä sen jälkeen, niin loki kertoo kuka teki mitä.
 
 ### Lähiverkko / ilman domainia
 
@@ -69,16 +70,19 @@ Palvelut voi ajaa myös erikseen kahdessa terminaalissa: `cd backend && npm run 
 
 ## Ydinkäsitteet
 
-- **Neljä toimintoa:** Lisäys (+), Vienti (varasto → sijainti, vain palautuvat), Palautus
-  (sijainti → varasto), Kulutus (−, pysyvä), sekä Inventointi (korjaa saldon laskettuun
-  lukuun; erotus kirjautuu lokiin).
+- **Kuusi toimintoa:** Lisää (+), Vie (varasto → sijainti, vain palautuvat), Palauta
+  (sijainti → varasto), Käytä (−, vain tapahtuman aikana), Laske (korjaa saldon laskettuun
+  lukuun) ja Poista (−, syy: lootti, rikkoontunut, kadonnut tai pilaantunut).
 - **Palautuva vs. kuluva** on tuotteen ominaisuus (`returnable`), valitaan tuotetta
-  luodessa. Palautuvia viedään/palautetaan; kuluvia kulutetaan. Rikkoutunutta astiaa voi
-  vähentää kulutuksella.
+  luodessa. Palautuvia viedään/palautetaan; kuluvia käytetään. Rikkoutunut astia
+  kirjataan Poista-toiminnolla.
 - **Kaksoisyksikkö:** laskentayksikkö + valinnainen pakkauskoko → raportit näyttävät
   molemmat, esim. "12 pkt (2,0 kg)".
-- **Tapahtumat:** yksi aktiivinen kerrallaan; uudet kirjaukset leimataan siihen.
+- **Tapahtumat:** aktivoituvat ja sulkeutuvat päivämäärien mukaan (päivä vaihtuu klo 06);
+  uudet kirjaukset leimataan aktiiviseen.
   Varastosaldo jatkuu tapahtumien yli. Kertaluontoinen tuote hoidetaan arkistoimalla.
+- **Tarkastukset:** yötarkastus (kuluvat) ja purkuinventaario (kaikki) lasketaan
+  säilytyspaikka kerrallaan, usea laskija yhtä aikaa.
 - **Void:** virheellisen kirjauksen voi perua; sen vaikutus poistuu saldosta mutta rivi jää
   lokiin näkyviin.
 - **Tuotekuva:** tuotteeseen voi liittää yhden valokuvan puhelimen kameralla — auttaa
@@ -119,8 +123,10 @@ Kaikki `/api/*` (paitsi login) vaatii cookien. Vastaukset JSON, virheet `{ error
 | Tuotteet | `GET/POST /api/items`, `GET/PATCH /api/items/:id`, `POST /api/items/:id/archive|unarchive` |
 | Tuotekuva | `PUT/DELETE /api/items/:id/photo`, `GET /api/items/:id/photo`, `GET /api/items/:id/photo/thumb` |
 | Sijainnit | `GET/POST /api/locations`, `PATCH /api/locations/:id` |
-| Tapahtumat | `GET /api/events`, `GET /api/events/active`, `POST /api/events`, `PATCH /api/events/:id`, `POST /api/events/:id/close`, `GET /api/events/:id/report` |
-| Kirjaukset | `POST /api/movements/{add,deploy,return,consume,inventory}`, `GET /api/movements`, `POST /api/movements/:id/void` |
+| Tapahtumat | `GET /api/events`, `GET /api/events/active`, `POST /api/events`, `PATCH /api/events/:id`, `GET /api/events/:id/report` |
+| Säilytyspaikat | `GET/POST /api/places`, `DELETE /api/places/:id`, `PUT/DELETE /api/places/:id/items/:itemId` |
+| Tarkastukset | `GET /api/checks/current`, `POST /api/checks`, `POST /api/checks/:id/{count,missing,complete}` |
+| Kirjaukset | `POST /api/movements/{add,deploy,return,consume,remove,inventory}`, `GET /api/movements`, `POST /api/movements/:id/void` |
 | Saldot/raportit | `GET /api/stock`, `GET /api/reports/consumption` |
 
 ## Rakenne

@@ -42,7 +42,10 @@ export function ForecastPage() {
   // Aktiivinen tapahtuma jätetään pois — se on vielä kesken eikä kuvaa koko menekkiä.
   useEffect(() => {
     if (!events || initialized) return;
-    setSelected(new Set(events.filter((e) => !e.active && e.org_count).map((e) => e.id)));
+    // Tulevalla ei ole vielä menekkiä lainkaan.
+    const now = Date.now();
+    const past = (e: EventRow) => !e.active && !(e.starts_on && Date.parse(e.starts_on) > now);
+    setSelected(new Set(events.filter((e) => past(e) && e.org_count).map((e) => e.id)));
     setInitialized(true);
   }, [events, initialized]);
 
@@ -177,7 +180,7 @@ export function ForecastPage() {
                     {e.org_count
                       ? `${t.events.orgCountShort(e.org_count)} · ${t.events.daysShort(e.days_effective)}`
                       : t.forecast.noOrgCount}
-                    {e.starts_at ? ` · ${fmtDate(e.starts_at)}` : ''}
+                    {e.starts_on ? ` · ${fmtDate(e.starts_on)}` : ''}
                   </span>
                 </span>
                 {!e.org_count && <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />}

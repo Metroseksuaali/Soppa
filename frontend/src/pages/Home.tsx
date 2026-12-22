@@ -1,27 +1,15 @@
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Upload, MapPin, Calendar, TrendingUp, Gauge, Layers, Users, ChevronRight } from 'lucide-react';
-import { api, EventRow, RunwayReport, StockRow } from '../api';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { ChevronRight, ClipboardCheck, ClipboardList, Utensils } from 'lucide-react';
+import { api, EventRow, LastCheck, Movement, RunwayReport, StockCheck, StockRow } from '../api';
 import { useAuth } from '../auth';
-import { Spinner } from '../components/ui';
+import { ErrorMsg, Spinner, movementStyle } from '../components/ui';
 import { RunwayBar } from '../components/RunwayBar';
-import { fmtQty, fmtDays } from '../lib/format';
+import { fmtDateTime, fmtNum, fmtQty, fmtDays, typeSign } from '../lib/format';
 import { t } from '../i18n';
 
-// Kirjaaminen ei ole enää etusivulla: Kirjaa-sivu (alapalkki) näyttää kaikki
-// viisi kirjaustyyppiä heti ensimmäisenä vaiheena, joten erilliset
-// pikatoimintolaatat olisivat vain toinen tapa valita sama asia.
-// Loput näkymät yhtenä listana — mobiilissa lyhyempi kuin erilliset kortit.
-const moreLinks = [
-  { to: '/sijainnit', label: t.home.locations, icon: MapPin, adminOnly: false },
-  { to: '/tapahtumat', label: t.home.events, icon: Calendar, adminOnly: false },
-  { to: '/riittavyys', label: t.runway.title, icon: Gauge, adminOnly: false },
-  { to: '/ennuste', label: t.home.forecast, icon: TrendingUp, adminOnly: false },
-  { to: '/tuoteryhmat', label: t.home.groups, icon: Layers, adminOnly: false },
-  { to: '/tuonti', label: t.home.importData, icon: Upload, adminOnly: false },
-  { to: '/kayttajat', label: t.home.users, icon: Users, adminOnly: true },
-];
-
+// Etusivu on vuoron työpöytä, ei toinen valikko: kaksi yleisintä toimintoa, se mikä
+// vaatii huomiota nyt ja viimeisimmät kirjaukset, joista virheen voi perua heti.
 export function HomePage() {
   const { user } = useAuth();
   const { data: activeEvent, isLoading } = useQuery({
@@ -35,8 +23,9 @@ export function HomePage() {
 
   if (isLoading) return <Spinner />;
 
-  // Näytä muutama pieni saldo huomiona.
-  const low = (stock ?? []).filter((s) => s.stock <= 0).slice(0, 5);
+  const negative = (stock ?? []).filter((s) => s.stock < 0);
+  // Vain tässä tapahtumassa liikkuneet kuluvat: lavalle viedyt tuolit eivät ole loppu.
+  const out = (stock ?? []).filter((s) => s.stock === 0 && s.in_event && !s.returnable);
 
   return (
     <div className="space-y-4">
@@ -50,51 +39,157 @@ export function HomePage() {
         ) : (
           <div className="mt-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
             {t.home.noEventNotice}{' '}
-            <Link to="/tapahtumat" className="underline font-semibold">
-              {t.home.setEvent}
-            </Link>
+            {user?.is_admin && (
+              <Link to="/tapahtumat" className="underline font-semibold">
+                {t.home.setEvent}
+              </Link>
+            )}
           </div>
         )}
       </div>
 
-      {activeEvent && <RunwayWarning eventId={activeEvent.id} />}
+      <div className="grid grid-cols-2 gap-2">
+        {activeEvent && (
+          <Link
+            to="/kirjaa?action=kulutus"
+            className={`card flex flex-col items-center justify-center gap-1 h-24 font-semibold ${movementStyle.kulutus.ink}`}
+          >
+            <Utensils className="w-5 h-5" />
+            {t.log.actions.kulutus}
+          </Link>
+        )}
+        <Link
+          to="/kirjaa?action=inventointi"
+          className={`card flex flex-col items-center justify-center gap-1 h-24 font-semibold ${movementStyle.inventointi.ink} ${
+            activeEvent ? '' : 'col-span-2'
+          }`}
+        >
+          <ClipboardList className="w-5 h-5" />
+          {t.log.actions.inventointi}
+        </Link>
+      </div>
 
-      {low.length > 0 && (
+      {activeEvent && <NightCheckLink />}
+
+      {negative.length > 0 && (
         <div className="card px-3 py-2.5">
-          <h2 className="section-title mb-1">{t.home.outOfStock}</h2>
-          <ul className="divide-y divide-line -mx-3 px-3">
-            {low.map((s) => (
-              <li key={s.item_id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-                <Link to={`/inventaario/${s.item_id}`} className="font-medium text-fg truncate">
-                  {s.name}
-                </Link>
-                <span className="text-red-600 dark:text-red-400 font-semibold nums shrink-0">
-                  {fmtQty(s.stock, s.unit, s.pack_size, s.pack_unit)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <h2 className="section-title">{t.home.checkStock}</h2>
+          <p className="text-xs text-fg-muted mb-1">{t.home.checkStockHint}</p>
+          <StockList rows={negative} to={(id) => `/kirjaa?action=inventointi&item=${id}`} />
         </div>
       )}
 
-      <div className="card divide-y divide-line overflow-hidden">
-        {moreLinks
-          .filter((l) => !l.adminOnly || user?.is_admin)
-          .map((l) => {
-            const Icon = l.icon;
-            return (
-              <Link
-                key={l.to}
-                to={l.to}
-                className="flex items-center gap-3 px-3 min-h-touch text-sm font-medium text-fg hover:bg-surface-2 transition-colors"
-              >
-                <Icon className="w-[18px] h-[18px] text-fg-subtle shrink-0" />
-                <span className="flex-1">{l.label}</span>
-                <ChevronRight className="w-4 h-4 text-fg-subtle shrink-0" />
-              </Link>
-            );
-          })}
-      </div>
+      {activeEvent && <RunwayWarning eventId={activeEvent.id} />}
+
+      {out.length > 0 && (
+        <div className="card px-3 py-2.5">
+          <h2 className="section-title mb-1">{t.home.outOfStock}</h2>
+          <StockList rows={out} to={(id) => `/inventaario/${id}`} />
+        </div>
+      )}
+
+      <RecentMovements />
+    </div>
+  );
+}
+
+function StockList({ rows, to }: { rows: StockRow[]; to: (id: number) => string }) {
+  return (
+    <ul className="divide-y divide-line">
+      {rows.map((s) => (
+        <li key={s.item_id}>
+          <Link to={to(s.item_id)} className="flex items-center justify-between gap-3 min-h-touch text-sm">
+            <span className="font-medium text-fg truncate">{s.name}</span>
+            <span className="text-red-600 dark:text-red-400 font-semibold nums shrink-0">
+              {fmtQty(s.stock, s.unit, s.pack_size, s.pack_unit)}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NightCheckLink() {
+  const { data: check } = useQuery({
+    queryKey: ['check', 'yo'],
+    queryFn: () => api.get<StockCheck | null>('/checks/current?kind=yo'),
+  });
+  const { data: last } = useQuery({
+    queryKey: ['check', 'last'],
+    queryFn: () => api.get<LastCheck[]>('/checks/last'),
+  });
+  if (check === undefined || last === undefined) return null;
+
+  const rows = check?.places.flatMap((p) => p.items) ?? [];
+  const today = last.find((l) => l.kind === 'yo' && l.is_today);
+  const status = check
+    ? t.home.nightCheckOpen(rows.filter((i) => i.counted !== null).length, rows.length)
+    : today
+      ? t.home.nightCheckDone(today.completed_by_name)
+      : t.home.nightCheckTodo;
+
+  return (
+    <Link to="/tarkastus" className="card flex items-center gap-3 px-3 py-2.5">
+      <ClipboardCheck className="w-[18px] h-[18px] text-fg-subtle shrink-0" />
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium">{t.home.nightCheck}</span>
+        <span className="block text-xs text-fg-muted nums">{status}</span>
+      </span>
+      <ChevronRight className="w-4 h-4 text-fg-subtle shrink-0" />
+    </Link>
+  );
+}
+
+function RecentMovements() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const { data } = useQuery({
+    queryKey: ['movements', 'recent'],
+    queryFn: () => api.get<Movement[]>('/movements?limit=8'),
+  });
+  const voidMut = useMutation({
+    mutationFn: (id: number) => api.post(`/movements/${id}/void`),
+    onSettled: () => qc.invalidateQueries(),
+  });
+
+  return (
+    <div className="card px-3 py-2.5">
+      <h2 className="section-title mb-1">{t.home.recent}</h2>
+      {voidMut.error && <ErrorMsg error={voidMut.error} />}
+      {data?.length === 0 && <p className="text-sm text-fg-subtle">{t.home.noRecent}</p>}
+      <ul className="divide-y divide-line">
+        {data?.map((m) => (
+          <li key={m.id} className={`flex items-center gap-2 min-h-touch py-1.5 ${m.voided ? 'opacity-50' : ''}`}>
+            <Link to={`/inventaario/${m.item_id}`} className="flex-1 min-w-0">
+              <span className="block text-sm font-medium truncate">{m.item_name}</span>
+              <span className="block text-xs text-fg-subtle nums truncate">
+                <span className={movementStyle[m.type].ink}>{t.movementTypes[m.type]}</span>
+                {m.reason && ` (${t.removeReasons[m.reason]})`} · {fmtDateTime(m.created_at)} · {m.user_name}
+              </span>
+            </Link>
+            <span className="text-sm font-semibold nums shrink-0">
+              {typeSign(m.type, m.quantity)}
+              {fmtNum(Math.abs(m.quantity))} {m.unit}
+            </span>
+            {m.voided ? (
+              <span className="text-xs text-fg-subtle">{t.item.voided}</span>
+            ) : (
+              (user?.is_admin || m.user_id === user?.id) && (
+                <button
+                  className="text-xs text-red-600 dark:text-red-400 font-medium min-h-touch px-2 shrink-0"
+                  disabled={voidMut.isPending}
+                  onClick={() => {
+                    if (confirm(t.item.voidConfirm)) voidMut.mutate(m.id);
+                  }}
+                >
+                  {t.item.voidButton}
+                </button>
+              )
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

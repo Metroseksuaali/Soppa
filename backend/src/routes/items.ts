@@ -264,11 +264,13 @@ itemsRouter.get(
     const histRes = await query(
       `SELECT m.id, m.type, m.quantity, m.counted, m.location_id, l.name AS location_name,
               m.event_id, e.name AS event_name, m.user_id, u.display_name AS user_name,
-              m.note, m.voided, m.voids_id, m.sponsored, m.created_at
+              m.note, m.voided, m.voids_id, m.sponsored, m.reason, m.check_id, m.created_at,
+              v.display_name AS voided_by_name, m.voided_at
        FROM movements m
        LEFT JOIN locations l ON l.id = m.location_id
        LEFT JOIN events e ON e.id = m.event_id
        JOIN users u ON u.id = m.user_id
+       LEFT JOIN users v ON v.id = m.voided_by
        WHERE m.item_id = $1
        ORDER BY m.created_at DESC, m.id DESC
        LIMIT 200`,

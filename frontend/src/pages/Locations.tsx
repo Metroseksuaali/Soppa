@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, Location } from '../api';
 import { ChevronRight } from 'lucide-react';
+import { useAuth } from '../auth';
 import { Spinner, ErrorMsg } from '../components/ui';
 import { t } from '../i18n';
 
 export function LocationsPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [name, setName] = useState('');
 
   const { data, isLoading, error } = useQuery({
@@ -74,7 +76,7 @@ export function LocationsPage() {
               </div>
               <ChevronRight className="w-5 h-5 text-fg-subtle shrink-0 ml-auto" />
             </Link>
-            {l.kind !== 'varasto' && (
+            {l.kind !== 'varasto' && user?.is_admin && (
               <button
                 className="text-sm text-brand-ink font-medium shrink-0 min-h-touch"
                 onClick={() => toggleMut.mutate(l)}

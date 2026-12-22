@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, EventRow, RunwayItem, RunwayReport, RunwayVerdict } from '../api';
 import { Spinner, ErrorMsg, CategoryChip } from '../components/ui';
 import { RunwayBar } from '../components/RunwayBar';
-import { fmtQty, fmtQtyApprox, fmtDays } from '../lib/format';
+import { fmtQty, fmtQtyApprox, fmtDate, fmtDays } from '../lib/format';
 import { t } from '../i18n';
 
 // Riittävyys: kestääkö varastosaldo tapahtuman loppuun asti.
@@ -102,7 +102,7 @@ function RunwayResult({ report }: { report: RunwayReport }) {
       </div>
 
       {/* Miksi verdiktiä ei voi antaa — kerrotaan suoraan eikä arvata kestoa. */}
-      {event.days_manual === null && (
+      {event.ends_on === null && (
         <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">
           {t.runway.noDuration}{' '}
           <Link to="/tapahtumat" className="underline font-medium">
@@ -110,8 +110,10 @@ function RunwayResult({ report }: { report: RunwayReport }) {
           </Link>
         </div>
       )}
-      {event.days_manual !== null && event.starts_at === null && (
-        <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">{t.runway.noStart}</div>
+      {event.before_opening && event.opens_on && (
+        <div className="rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 px-3 py-2 text-sm">
+          {t.runway.beforeOpening(fmtDate(event.opens_on))}
+        </div>
       )}
       {remaining === 0 && (
         <div className="rounded-lg bg-surface-2 text-fg-muted px-3 py-2 text-sm">{t.runway.eventOver}</div>
@@ -120,7 +122,7 @@ function RunwayResult({ report }: { report: RunwayReport }) {
       {remaining !== null && remaining > 0 && (
         <div className="text-sm font-medium">
           {bad === 0 && tight === 0 ? (
-            <span className="text-emerald-700 dark:text-emerald-300">{t.runway.allOk}</span>
+            !items.some((i) => i.build_only) && <span className="text-emerald-700 dark:text-emerald-300">{t.runway.allOk}</span>
           ) : (
             <span className="flex flex-wrap gap-2">
               {bad > 0 && <span className="chip bg-red-500/10 text-red-700 dark:text-red-300">{t.runway.summaryBad(bad)}</span>}
@@ -184,6 +186,7 @@ function RunwayRow({ item, remainingDays }: { item: RunwayItem; remainingDays: n
       <div className="mt-2 text-sm">
         <span className="font-medium">{lastsText(item)}</span>
         <span className="text-fg-subtle"> · {basis}</span>
+        {item.build_only && <span className="text-fg-subtle"> · {t.runway.buildOnly}</span>}
       </div>
 
       <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">

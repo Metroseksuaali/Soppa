@@ -1,11 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { api, EventRow, EventReport, ConsumptionRow } from '../api';
+import { api, EventRow, EventReport, ConsumptionRow, RemoveReason } from '../api';
 import { Download } from 'lucide-react';
 import { Spinner, ErrorMsg, QtyStack } from '../components/ui';
 import { fmtQty, fmtNum, fmtDate } from '../lib/format';
 import { t } from '../i18n';
+
+const REASONS: RemoveReason[] = ['lootti', 'rikkoontunut', 'kadonnut', 'pilaantunut'];
+
+// "Lootti 2, Kadonnut 1"
+function reasonList(it: EventReport['items'][number]): string {
+  return REASONS.filter((r) => it[`removed_${r}`] > 0)
+    .map((r) => `${t.removeReasons[r]} ${fmtNum(it[`removed_${r}`])}`)
+    .join(', ');
+}
 
 export function ReportsPage() {
   const [params] = useSearchParams();
@@ -39,7 +48,7 @@ export function ReportsPage() {
     if (!report) return;
     const rows: string[][] = [];
     const c = t.reports.csv;
-    rows.push([c.item, c.category, c.added, c.consumed, c.outNow, c.stock, c.unit, c.weight]);
+    rows.push([c.item, c.category, c.added, c.consumed, c.removed, ...REASONS.map((r) => t.removeReasons[r]), c.outNow, c.stock, c.unit, c.weight]);
     for (const it of report.items) {
       const secondary = it.pack_size ? `${fmtNum(it.consumed * it.pack_size)} ${it.pack_unit ?? ''}` : '';
       rows.push([
@@ -47,6 +56,8 @@ export function ReportsPage() {
         t.categories[it.category] ?? it.category,
         fmtNum(it.added),
         fmtNum(it.consumed),
+        fmtNum(it.removed),
+        ...REASONS.map((r) => fmtNum(it[`removed_${r}`])),
         fmtNum(it.out_now),
         fmtNum(it.stock_now),
         it.unit,
@@ -128,6 +139,7 @@ export function ReportsPage() {
                       />
                     )}
                     <Stat label={t.reports.consumed} value={fmtQty(it.consumed, it.unit, it.pack_size, it.pack_unit)} />
+                    {it.removed > 0 && <Stat label={t.reports.removed} value={`${fmtNum(it.removed)} ${it.unit} (${reasonList(it)})`} />}
                     <Stat label={t.reports.outNow} value={fmtQty(it.out_now, it.unit, it.pack_size, it.pack_unit)} />
                     <Stat label={t.reports.stockNow} value={fmtQty(it.stock_now, it.unit, it.pack_size, it.pack_unit)} />
                   </div>
@@ -138,7 +150,8 @@ export function ReportsPage() {
 
           {report.by_day && report.by_day.length > 0 && (
             <div className="card p-4">
-              <h3 className="font-semibold mb-3 text-sm text-fg-muted">{t.reports.perDay}</h3>
+              <h3 className="font-semibold text-sm text-fg-muted">{t.reports.perDay}</h3>
+              <p className="text-xs text-fg-subtle mb-3">{t.common.cateringDay}</p>
               <div className="space-y-4">
                 {groupByDay(report.by_day).map(([pvm, rows]) => (
                   <div key={pvm}>
@@ -173,7 +186,7 @@ function ItemTable({ items }: { items: EventReport['items'] }) {
       <thead>
         <tr className="text-fg-muted border-b border-line-strong">
           <th className="py-2 text-left font-medium">{t.reports.item}</th>
-          {[t.reports.added, t.reports.consumed, t.reports.outNow, t.reports.stockNow].map((h) => (
+          {[t.reports.added, t.reports.consumed, t.reports.removed, t.reports.outNow, t.reports.stockNow].map((h) => (
             <th key={h} className="py-2 pl-4 text-right font-medium">
               {h}
             </th>
@@ -196,6 +209,10 @@ function ItemTable({ items }: { items: EventReport['items'] }) {
               </td>
               <td className={cell}>
                 <QtyStack qty={it.consumed} {...u} className={it.consumed === 0 ? 'text-fg-muted' : ''} />
+              </td>
+              <td className={cell}>
+                <QtyStack qty={it.removed} {...u} className={it.removed === 0 ? 'text-fg-muted' : ''} />
+                {it.removed > 0 && <span className="block text-right text-xs text-fg-muted">{reasonList(it)}</span>}
               </td>
               <td className={cell}>
                 <QtyStack qty={it.out_now} {...u} className={it.out_now === 0 ? 'text-fg-muted' : ''} />

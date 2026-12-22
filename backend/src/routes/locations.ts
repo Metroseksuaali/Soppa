@@ -61,7 +61,7 @@ locationsRouter.get(
       [id]
     );
 
-    const ev = await query('SELECT id, name FROM events WHERE active = TRUE LIMIT 1');
+    const ev = await query('SELECT id, name FROM events WHERE id = active_event_id()');
     const event = ev.rows[0] ?? null;
     const consumed = await query(
       `SELECT i.id AS item_id, i.name, i.category, i.unit, i.pack_size, i.pack_unit,
@@ -119,6 +119,8 @@ locationsRouter.patch(
       params.push(body.name);
     }
     if (body.active !== undefined) {
+      // Kuka tahansa voi lisätä sijainteja, mutta vain admin poistaa niitä käytöstä.
+      if (!req.user!.is_admin) throw new HttpError(403, 'Vaatii ylläpitäjän oikeudet');
       sets.push(`active = $${i++}`);
       params.push(body.active);
     }
