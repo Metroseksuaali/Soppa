@@ -10,6 +10,7 @@ import {
   assertStockOrAllowed,
   CountNeedsConfirm,
   currentStock,
+  forgetOpenCounts,
   locationOut,
   lockItem,
 } from '../stock';
@@ -265,10 +266,12 @@ movementsRouter.post(
       // Lukitse tuotteet id-järjestyksessä, jotta rinnakkaiset kirjaukset eivät lukkiudu.
       const itemIds = Array.from(new Set(b.rows.map((r) => r.item_id))).sort((x, y) => x - y);
       const nameById = new Map<number, string>();
+      const stockBefore = new Map<number, number>();
       for (const id of itemIds) {
         const { rows } = await client.query('SELECT id, name FROM items WHERE id = $1 FOR UPDATE', [id]);
         if (rows.length === 0) throw new HttpError(404, `Tuotetta ei löydy (id ${id})`);
         nameById.set(id, rows[0].name);
+        stockBefore.set(id, await currentStock(client, id));
       }
 
       let inserted = 0;
@@ -299,10 +302,11 @@ movementsRouter.post(
         }
       }
 
-      // Yksikään saldo ei saa jäädä negatiiviseksi tuonnin jälkeen.
+      // Tuonti ei saa viedä saldoa miinukselle. Jo valmiiksi miinuksella oleva saldo ei estä
+      // tuontia, joka ei pienennä sitä.
       for (const id of itemIds) {
         const stock = await currentStock(client, id);
-        if (stock < 0) {
+        if (stock < 0 && stock < stockBefore.get(id)!) {
           throw new HttpError(
             409,
             `Tuonti veisi tuotteen "${nameById.get(id)}" saldon negatiiviseksi (${stock}). ` +
@@ -422,8 +426,12 @@ movementsRouter.post(
   asyncHandler(async (req, res) => {
     const id = parseInt(req.params.id, 10);
     const result = await withTx(async (client) => {
-      const { rows } = await client.query('SELECT id, voided, user_id FROM movements WHERE id = $1 FOR UPDATE', [id]);
-      if (rows.length === 0) throw new HttpError(404, 'Kirjausta ei löydy');
+      // Tuoterivi lukitaan ensin, kuten muissakin kirjauksissa.
+      const found = await client.query('SELECT item_id FROM movements WHERE id = $1', [id]);
+      if (found.rows.length === 0) throw new HttpError(404, 'Kirjausta ei löydy');
+      const itemId: number = found.rows[0].item_id;
+      await lockItem(client, itemId);
+      const { rows } = await client.query('SELECT voided, user_id, check_id FROM movements WHERE id = $1 FOR UPDATE', [id]);
       if (rows[0].user_id !== req.user!.id && !req.user!.is_admin) {
         throw new HttpError(403, 'Vain ylläpitäjä voi perua toisen kirjauksen');
       }
@@ -432,6 +440,8 @@ movementsRouter.post(
         id,
         req.user!.id,
       ]);
+      // Tarkastuksen korjaus peruttiin, joten sen luku ei ole enää voimassa.
+      if (rows[0].check_id !== null) await forgetOpenCounts(client, itemId, rows[0].check_id);
       return fetchMovement(client, id);
     });
     res.json(result);

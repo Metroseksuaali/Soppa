@@ -514,8 +514,11 @@ export async function runwayReport(eventId: number): Promise<RunwayReport | null
   const evRes = await query(
     `SELECT e.id, e.name, COALESCE(e.id = active_event_id(), FALSE) AS active,
             e.starts_on, e.opens_on, e.ends_on,
-            GREATEST(0, LEAST(e.ends_on - catering_day(now()), e.ends_on - e.starts_on + 1)) AS remaining_days,
-            GREATEST(0, catering_day(now()) - e.starts_on + 1) AS elapsed_days,
+            -- CASE, koska GREATEST ohittaa NULLin: puuttuva päivä näyttäisi nollalta.
+            CASE WHEN e.ends_on IS NOT NULL THEN
+              GREATEST(0, LEAST(e.ends_on - catering_day(now()), e.ends_on - e.starts_on + 1)) END AS remaining_days,
+            CASE WHEN e.starts_on IS NOT NULL THEN
+              GREATEST(0, catering_day(now()) - e.starts_on + 1) END AS elapsed_days,
             COALESCE(catering_day(now()) < e.opens_on, FALSE) AS before_opening
      FROM events e
      WHERE e.id = $1`,

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { query, withTx } from '../db';
 import { asyncHandler, HttpError } from '../util';
 import { requireAuth } from '../auth';
-import { applyCount, CountNeedsConfirm, currentStock, lockItem } from '../stock';
+import { applyCount, CountNeedsConfirm, lockItem } from '../stock';
 
 // Yötarkastus (kuluvat tuotteet) ja purkuinventaario (kaikki).
 //
@@ -16,14 +16,23 @@ checksRouter.use(requireAuth);
 
 const kindSchema = z.enum(['yo', 'purku']);
 
-// Keskeneräinen tarkastus tai null. Eilinen yötarkastus ei enää kelpaa jatkettavaksi.
+// Vanhentunut keskeneräinen tarkastus (c), jota ei enää jatketa.
+//   yo:    edelliseltä päivältä eikä kukaan ole laskenut kahteen tuntiin. Klo 06 raja ei
+//          siis katkaise laskentaa kesken.
+//   purku: aiemmalta päivältä ja nyt on käynnissä jo toinen tapahtuma.
+const STALE = `(c.day < catering_day(now()) AND CASE c.kind
+  WHEN 'yo' THEN GREATEST(c.created_at, (SELECT MAX(x.counted_at) FROM check_counts x WHERE x.check_id = c.id))
+                 < now() - interval '2 hours'
+  ELSE active_event_id() IS NOT NULL AND c.event_id IS DISTINCT FROM active_event_id()
+END)`;
+
+// Keskeneräinen tarkastus tai null.
 checksRouter.get(
   '/current',
   asyncHandler(async (req, res) => {
     const kind = kindSchema.parse(req.query.kind);
     const { rows } = await query(
-      `SELECT id FROM stock_checks WHERE kind = $1 AND completed_at IS NULL
-         AND (kind = 'purku' OR day = catering_day(now()))`,
+      `SELECT c.id FROM stock_checks c WHERE c.kind = $1 AND c.completed_at IS NULL AND NOT ${STALE}`,
       [kind]
     );
     res.json(rows[0] ? await loadCheck(rows[0].id) : null);
@@ -59,10 +68,11 @@ checksRouter.post(
   asyncHandler(async (req, res) => {
     const { kind } = z.object({ kind: kindSchema }).parse(req.body);
     const id = await withTx(async (client) => {
-      // Kesken jäänyt edellisen päivän yötarkastus suljetaan sellaisenaan.
+      // Kesken jäänyt vanha tarkastus suljetaan sellaisenaan.
       await client.query(
-        `UPDATE stock_checks SET completed_at = now(), completed_by = created_by
-         WHERE kind = 'yo' AND completed_at IS NULL AND day < catering_day(now())`
+        `UPDATE stock_checks c SET completed_at = now(), completed_by = created_by
+         WHERE c.kind = $1 AND c.completed_at IS NULL AND ${STALE}`,
+        [kind]
       );
       await client.query(
         `INSERT INTO stock_checks (kind, day, event_id, created_by)
@@ -197,12 +207,8 @@ checksRouter.post(
       );
       if (chk.rows.length === 0) throw new HttpError(409, 'Tarkastus on jo päätetty');
       const item = await lockItem(client, b.item_id);
-      const { rows } = await client.query(
-        `SELECT COALESCE(SUM(cc.counted), 0) AS counted FROM check_counts cc
-         WHERE cc.check_id = $1 AND cc.item_id = $2 AND ${CURRENT_PLACE}`,
-        [checkId, item.id]
-      );
-      const missing = (await currentStock(client, item.id)) - Number(rows[0].counted);
+      const { rows } = await client.query(`SELECT qty FROM (${SHORTAGE}) s WHERE item_id = $2`, [checkId, item.id]);
+      const missing = Number(rows[0]?.qty ?? 0);
       if (b.quantity > missing + 0.0005) {
         throw new HttpError(409, `Tuotetta puuttuu enää ${Math.max(0, Math.round(missing * 1000) / 1000)}`);
       }
@@ -234,6 +240,26 @@ const CURRENT_PLACE = `(
   EXISTS (SELECT 1 FROM item_storage s WHERE s.item_id = cc.item_id AND s.place_id = cc.place_id)
   OR (cc.place_id IS NULL AND NOT EXISTS (SELECT 1 FROM item_storage s WHERE s.item_id = cc.item_id))
 )`;
+
+// Tarkastuksen $1 palautuvat, joita laskettiin vähemmän kuin saldo laskentahetkellä oli.
+// Laskennan jälkeiset kirjaukset (esim. palautus lavalta) eivät muuta vajetta, paitsi
+// kadonneeksi tai rikkoontuneeksi merkitseminen, joka selittää sen.
+const SHORTAGE = `
+  SELECT i.id AS item_id, i.name, i.unit, vs.qty - COALESCE(later.qty, 0) - t.counted AS qty
+  FROM (SELECT cc.item_id, SUM(cc.counted) AS counted, COUNT(*) AS n, MAX(cc.counted_at) AS at
+        FROM check_counts cc WHERE cc.check_id = $1 AND ${CURRENT_PLACE} GROUP BY cc.item_id) t
+  JOIN items i ON i.id = t.item_id AND i.returnable
+  JOIN varasto_stock vs ON vs.item_id = i.id
+  LEFT JOIN LATERAL (
+    SELECT SUM(CASE WHEN m.type IN ('lisays','palautus','inventointi') THEN m.quantity
+                    WHEN m.type IN ('vienti','kulutus') THEN -m.quantity
+                    WHEN m.type = 'poisto' AND m.location_id IS NULL
+                         AND m.reason NOT IN ('kadonnut','rikkoontunut') THEN -m.quantity
+                    ELSE 0 END) AS qty
+    FROM movements m WHERE m.item_id = i.id AND m.voided = FALSE AND m.created_at > t.at
+  ) later ON TRUE
+  WHERE vs.qty - COALESCE(later.qty, 0) > t.counted
+    AND t.n = GREATEST(1, (SELECT COUNT(*) FROM item_storage s WHERE s.item_id = i.id))`;
 
 async function loadCheck(id: number) {
   const chk = await query(
@@ -307,17 +333,7 @@ async function loadCheck(id: number) {
   result.locations = [...locations.values()];
 
   // Puuttuvat: yhä sijainnissa olevat sekä varastossa laskettua suurempi saldo.
-  const short = await query(
-    `SELECT i.id AS item_id, i.name, i.unit, vs.qty - t.counted AS qty
-     FROM (SELECT cc.item_id, SUM(cc.counted) AS counted, COUNT(*) AS n
-           FROM check_counts cc WHERE cc.check_id = $1 AND ${CURRENT_PLACE} GROUP BY cc.item_id) t
-     JOIN items i ON i.id = t.item_id AND i.returnable
-     JOIN varasto_stock vs ON vs.item_id = i.id
-     WHERE vs.qty > t.counted
-       AND t.n = GREATEST(1, (SELECT COUNT(*) FROM item_storage s WHERE s.item_id = i.id))
-     ORDER BY i.name`,
-    [id]
-  );
+  const short = await query(`${SHORTAGE} ORDER BY i.name`, [id]);
   result.missing = [
     ...outs.rows,
     ...short.rows.map((r) => ({ ...r, location_id: null, location_name: null })),

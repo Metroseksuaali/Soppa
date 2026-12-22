@@ -65,18 +65,25 @@ async function setDates(client: PoolClient, id: number, d: z.infer<typeof datesS
   if (d.opens_on && (d.opens_on < d.starts_on || d.opens_on > d.ends_on)) {
     throw new HttpError(400, 'Avauspäivän pitää olla alku- ja loppupäivän välissä');
   }
-  const { rows } = await client.query(
-    `SELECT name FROM events
-     WHERE id <> $1 AND status_override IS DISTINCT FROM 'closed'
-       AND starts_on <= $3 AND ends_on >= $2 LIMIT 1`,
-    [id, d.starts_on, d.ends_on]
-  );
-  if (rows.length > 0) throw new HttpError(409, `Päivät menevät päällekkäin tapahtuman ${rows[0].name} kanssa`);
   await client.query(
-    `UPDATE events SET starts_on = $2, opens_on = $3, ends_on = $4, days = NULL, status_override = NULL
+    `UPDATE events SET starts_on = $2, opens_on = $3, ends_on = $4, days = NULL,
+                       status_override = NULL, opened_on = NULL
      WHERE id = $1`,
     [id, d.starts_on, d.opens_on, d.ends_on]
   );
+  await assertNoOverlap(client, id);
+}
+
+// Tapahtuman tallennetut päivät eivät saa osua toisen, sulkemattoman tapahtuman päiviin.
+async function assertNoOverlap(client: PoolClient, id: number) {
+  const { rows } = await client.query(
+    `SELECT o.name FROM events e
+     JOIN events o ON o.id <> e.id AND o.status_override IS DISTINCT FROM 'closed'
+                  AND o.starts_on <= e.ends_on AND o.ends_on >= e.starts_on
+     WHERE e.id = $1 LIMIT 1`,
+    [id]
+  );
+  if (rows.length > 0) throw new HttpError(409, `Päivät menevät päällekkäin tapahtuman ${rows[0].name} kanssa`);
 }
 
 async function fetchEvent(client: PoolClient, id: number) {
@@ -109,7 +116,7 @@ eventsRouter.post(
 );
 
 const patchSchema = createSchema.partial().extend({
-  dates: datesSchema.optional(),
+  dates: datesSchema.nullable().optional(), // null = poista päivät
   // 'open' = avaa heti, 'closed' = sulje heti, null = seuraa päivämääriä.
   status_override: z.enum(['open', 'closed']).nullable().optional(),
 });
@@ -129,12 +136,25 @@ eventsRouter.patch(
         }
       }
       if (body.dates) await setDates(client, id, body.dates);
+      if (body.dates === null) {
+        await client.query('UPDATE events SET starts_on = NULL, opens_on = NULL, ends_on = NULL WHERE id = $1', [id]);
+      }
       if (body.status_override !== undefined) {
-        // Vain yksi voi olla käsin avattu kerrallaan.
-        if (body.status_override === 'open') {
-          await client.query(`UPDATE events SET status_override = NULL WHERE status_override = 'open'`);
-        }
-        await client.query('UPDATE events SET status_override = $1 WHERE id = $2', [body.status_override, id]);
+        // Vain yksi voi olla käsin avattu kerrallaan. Myös aktiivisen sulkeminen nollaa muut
+        // avaukset, jottei sen syrjäyttämä vanha tapahtuma aktivoidu uudelleen.
+        await client.query(
+          `UPDATE events SET status_override = NULL, opened_on = NULL
+           WHERE id <> $1 AND status_override = 'open'
+             AND ($2 = 'open' OR ($2 = 'closed' AND active_event_id() = $1))`,
+          [id, body.status_override]
+        );
+        await client.query(
+          `UPDATE events SET status_override = $2,
+                             opened_on = CASE WHEN $2 = 'open' THEN catering_day(now()) END
+           WHERE id = $1`,
+          [id, body.status_override]
+        );
+        if (body.status_override === null) await assertNoOverlap(client, id);
       }
       return fetchEvent(client, id);
     });

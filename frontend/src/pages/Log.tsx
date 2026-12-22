@@ -97,9 +97,14 @@ export function LogPage() {
   const actionBlocked = !!selectedItem && !!actionCfg?.returnableOnly && !selectedItem.returnable;
   const sijainnit = (locations ?? []).filter((l) => l.kind === 'sijainti');
 
+  const showLocation =
+    !!actionCfg && (actionCfg.needsLoc || action === 'kulutus' || (action === 'poisto' && !!selectedItem?.returnable));
+  // Piilotettu kenttä ei saa vaikuttaa: sijainti on voitu valita edelliselle tuotteelle.
+  const usedLocation = showLocation ? locationId : null;
+
   // Varasto vähenee kaikissa näissä; sijainnista poistettaessa varasto ei muutu.
   const takesStock =
-    action === 'vienti' || action === 'kulutus' || (action === 'poisto' && locationId === null);
+    action === 'vienti' || action === 'kulutus' || (action === 'poisto' && usedLocation === null);
   const after = selectedItem && takesStock ? selectedItem.stock - (parseNum(quantity) || 0) : 0;
   const goesNegative = takesStock && parseNum(quantity) > 0 && after < 0;
 
@@ -107,7 +112,7 @@ export function LogPage() {
     mutationFn: async (confirmCount: boolean): Promise<unknown> => {
       if (!itemId) throw new Error(t.log.chooseItemError);
       const base = { item_id: itemId, note: note || null };
-      const out = { ...base, quantity: parseNum(quantity), location_id: locationId };
+      const out = { ...base, quantity: parseNum(quantity), location_id: usedLocation };
       // Varoitus on ollut näkyvissä vain jos goesNegative; muuten palvelin torjuu.
       const allow_negative = goesNegative;
       switch (action) {
@@ -199,8 +204,6 @@ export function LogPage() {
   // Laskija ei saa nähdä saldoa ennen kuin luku on syötetty.
   const blind = action === 'inventointi';
   const itemPlaces = (places ?? []).filter((p) => itemId !== null && p.item_ids.includes(itemId));
-  const showLocation =
-    !!actionCfg && (actionCfg.needsLoc || action === 'kulutus' || (action === 'poisto' && !!selectedItem?.returnable));
 
   if (itemsLoading) return <Spinner />;
 

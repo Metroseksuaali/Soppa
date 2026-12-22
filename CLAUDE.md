@@ -54,6 +54,7 @@ backend/
     migrations/006_item_barcodes.sql Viivakoodit (item_barcodes)
     migrations/007_checks_and_places.sql Cateringpäivä, tapahtuman päivät, poisto,
                              säilytyspaikat, tarkastukset
+    migrations/008_manual_open.sql Käsin avattu tapahtuma päättyy (events.opened_on)
     seed.ts                  Idempotentti: admin-käyttäjä + Varasto-sijainti
 frontend/
   src/
